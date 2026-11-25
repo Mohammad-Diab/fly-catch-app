@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0-beta.2 · 2026-11-25
+
+- One finger at a time: a second finger or a whole hand on the screen does nothing
+
 ## 2.0.0-beta.1 · 2026-10-02
 
 - Rebuilt for speed: the animals are drawn on one canvas, so it runs smoother and uses less battery
