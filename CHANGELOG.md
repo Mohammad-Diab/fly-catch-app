@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0-beta.9 · 2026-11-25
+
+- What does the ant want?: the star comes the moment the ant picks up its food, with its sparkle on the ant
+
 ## 2.0.0-beta.8 · 2026-11-25
 
 - What does the ant want?: the ants come in a group and stand in one column, one under another, each with its wish beside its head

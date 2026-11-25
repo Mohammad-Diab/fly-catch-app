@@ -12,11 +12,11 @@ import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from
 import { moveMenu, resetMenu } from "./menu/motion";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
-  const VERSION = "2.0.0-beta.8";
+  const VERSION = "2.0.0-beta.9";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 51;
+  const BUILD = 52;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -1279,7 +1279,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       } else if (a.state === "chew" && a.t >= ANT_CHEW) {
         f.carried = true;
         a.state = "home"; a.t = 0; antSetPose(a, "walk");
-        if (antPick) a.exit = antEdge(a.x, a.y);
+        if (antPick) { a.exit = antEdge(a.x, a.y); if (!gameOver) antScore(a.x, a.y - A * .35); }
         const to = a.exit ?? antHill;
         a.face = to.x < a.x ? -1 : 1;
       } else if (a.state === "in") {
@@ -1310,11 +1310,14 @@ import { moveMenu, resetMenu } from "./menu/motion";
       [a, b].forEach(c => { c.x = clamp(c.x, A * .4, W - A * .4); c.y = clamp(c.y, antG.top - A * .3, antG.bot); if (c.food?.carried) { c.food.x = c.x - c.face * A * .1; c.food.y = c.y - A * .43; } });
     }
   }
+  // Feed the ants scores when the food reaches the hill; What does the ant want? scores as the ant picks it up
   function antDelivered(a) {
     ants = ants.filter(x => x !== a); foods = foods.filter(x => x !== a.food);
-    if (gameOver) return;
-    sfx.antHome();
-    if (a.exit) burst(clamp(a.x, A * .5, W - A * .5), clamp(a.y, TOP_PAD, H - A * .4), S * .5); else burst(antHill.x, antHill.y, S * .5);
+    if (gameOver || a.exit) return;
+    antScore(antHill.x, antHill.y);
+  }
+  function antScore(x, y) {
+    sfx.antHome(); burst(x, y, S * .5);
     if (antHillEl) { const i = antHillEl.firstElementChild; i.classList.remove("pop"); void i.offsetWidth; i.classList.add("pop"); }
     caughtInLevel++;
     renderStars(true);
@@ -1848,7 +1851,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // ================= What's new =================
   // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
   // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
-  // "2.0.0-beta.8" comes before "2.0.0"
+  // "2.0.0-beta.9" comes before "2.0.0"
   const parts = v => { const [core, pre] = v.split("-"), n = core.split(".").map(Number);
     return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.split(".")[1]) || 0 : Infinity]; };
   const newer = (a, b) => { const x = parts(a), y = parts(b);
