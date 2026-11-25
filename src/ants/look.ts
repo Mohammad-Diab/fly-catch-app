@@ -97,7 +97,7 @@ export function drawAnt(x: CanvasRenderingContext2D, a: AntLook, A: number, dept
 export interface FoodLook {
   x: number; y: number;   // bottom, middle
   kind: number; t: number;
-  fall: { dx: number; dy: number; dur: number } | null;   // dropped from the hand: offset at the start, in the food's own pixels
+  fall: { dx: number; dy: number; dur: number; wait?: number; arc?: number } | null;   // dropped from the hand or thrown from the bar: offset at the start, in the food's own pixels
   landedAt: number; bitten: boolean; bob: boolean; bobT: number;
 }
 
@@ -141,8 +141,8 @@ export function drawFood(x: CanvasRenderingContext2D, f: FoodLook, z: number, k:
   x.translate(f.x, f.y);   // bottom, middle
   x.scale(k, k);
   if (f.fall) {   // waits a moment in the hand, then drops with a slight drift
-    const e = fallEase(Math.min(1, Math.max(0, (f.t - .2) / f.fall.dur)));
-    x.translate(f.fall.dx * (1 - e), f.fall.dy * (1 - e));
+    const u = Math.min(1, Math.max(0, (f.t - (f.fall.wait ?? .2)) / f.fall.dur)), e = f.fall.arc ? ease(u) : fallEase(u);
+    x.translate(f.fall.dx * (1 - e), f.fall.dy * (1 - e) - (f.fall.arc ?? 0) * 4 * u * (1 - u));
   } else if (f.landedAt >= 0 && f.t - f.landedAt < .3) {
     const [sx, sy] = keyframes(LAND, (f.t - f.landedAt) / .3, ease);
     x.scale(sx, sy);

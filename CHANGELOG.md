@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.7 · 2026-11-25
+
+- What does the ant want?: no anthill; ants walk in from the nearest edge of the screen and leave the same way with their food
+- The food flies from its button to a spot on the ground and the ant walks over to it; no hand
+- Ants waiting at the same time never ask for the same food; level 2 has two ants
+- The food buttons stand on their own, without a card around them
+
 ## 2.0.0-beta.6 · 2026-11-25
 
 - Play with the keyboard: the arrows (or WASD) move the net and Space or Enter catches; Esc pauses
