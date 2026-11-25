@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-beta.8 · 2026-11-25
+
+- What does the ant want?: the ants come in a group and stand in one column, one under another, each with its wish beside its head
+- A new group comes only after the last one has left; the food buttons show only while an ant is waiting
+- The food lands near the ant that asked for it, and the ants walk faster
+
 ## 2.0.0-beta.7 · 2026-11-25
 
 - What does the ant want?: no anthill; ants walk in from the nearest edge of the screen and leave the same way with their food

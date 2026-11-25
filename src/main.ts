@@ -12,11 +12,11 @@ import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from
 import { moveMenu, resetMenu } from "./menu/motion";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
-  const VERSION = "2.0.0-beta.7";
+  const VERSION = "2.0.0-beta.8";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 50;
+  const BUILD = 51;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -1085,7 +1085,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       t.style.setProperty("--k", rand(.75, 1.3).toFixed(2));
       antGroundEl.appendChild(t); n++;
     }
-    if (antPick) { antNextOut = 1; antBarSync(); }
+    if (antPick) { antNextOut = .4; antBarSync(); }
   }
   function antClear() {
     antHidePeek();
@@ -1121,19 +1121,21 @@ import { moveMenu, resetMenu } from "./menu/motion";
     const off = A * 1.2, d = [x, W - x, (H - y) * 1.4], m = Math.min(...d);
     return m === d[0] ? { x: -off, y } : m === d[1] ? { x: W + off, y } : { x, y: H + off };
   }
-  function antAsk() {
-    let spot = null;
-    const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .35, TOP_PAD + A * 2.7));
-    for (let i = 0; i < 60 && !spot; i++) {
-      const x = rand(A * .9, W - A * .9), y = rand(top, antG.bot - A * .1);
-      if (ants.some(o => o.spot && Math.hypot(o.spot.x - x, (o.spot.y - y) * 1.6) < A * 1.9)) continue;
-      spot = { x, y };
+  // A group walks in from the side where reading starts and stands in one column, one under another, each wishing
+  // for a different food; the next group comes only once this one has left
+  function antGroup() {
+    const n = Math.min(LV().ants, LV().goal - caughtInLevel);
+    if (n <= 0) return;
+    const kinds = [...Array(LV().foods).keys()].sort(() => Math.random() - .5);
+    const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .25, TOP_PAD + A * 1.9)), bot = antG.bot - A * .1;
+    const gap = n > 1 ? Math.min(A * 1.25, (bot - top) / (n - 1)) : 0, y0 = (top + bot) / 2 - gap * (n - 1) / 2;
+    const rtl = document.documentElement.dir === "rtl", x = W / 2 + (rtl ? 1 : -1) * A * .4;   // the bubbles sit beside the heads
+    for (let i = 0; i < n; i++) {
+      const y = y0 + i * gap;
+      antQueue.push({ spot: { x, y }, want: kinds[i % kinds.length], from: { x: rtl ? W + A * 1.2 : -A * 1.2, y } });
     }
-    spot ??= { x: rand(A, W - A), y: rand(top, antG.bot) };
-    const taken = new Set(ants.filter(o => !o.food).map(o => o.want));
-    const free = [...Array(LV().foods).keys()].filter(k => !taken.has(k));
-    const want = free.length ? free[Math.floor(Math.random() * free.length)] : Math.floor(Math.random() * LV().foods);
-    const from = antEdge(spot.x, spot.y);
+  }
+  function antAsk({ spot, want, from }) {
     const a = { x: from.x, y: from.y, food: null, want, spot, exit: null, bubble: null, promised: false, shake: 0, askedAt: 0,
       state: "walk", t: 0, s: 1, tilt: 0, pose: null, pt: 0, face: spot.x < from.x ? -1 : 1 };
     ants.push(a); antSetPose(a, "walk");
@@ -1148,14 +1150,14 @@ import { moveMenu, resetMenu } from "./menu/motion";
     sfx.antPeek();
   }
   function antPlaceWish(a) {
-    const side = a.x < W - A * 1.6 ? 1 : -1;
-    a.bubble.style.transform = `translate(${a.x + side * A * .25 - (side < 0 ? A * .8 : 0)}px,${a.y - A * 1.55}px)`;
+    const side = a.face > 0 ? (a.x < W - A * 1.6 ? 1 : -1) : (a.x > A * 1.6 ? -1 : 1);   // beside its head, the way it faces
+    a.bubble.style.transform = `translate(${a.x + side * A * .62 - (side < 0 ? A * .8 : 0)}px,${a.y - A * 1.05}px)`;
     a.bubble.classList.toggle("left", side < 0);
   }
   function antBarSync() {
     const n = LV().foods;
     if (!antBar) {
-      antBar = document.createElement("div"); antBar.className = "antbar";
+      antBar = document.createElement("div"); antBar.className = "antbar off";
       glass.append(antBar);
     }
     if (antBar.children.length !== n) {
@@ -1176,7 +1178,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     [...antBar.children].forEach((b, k) => b.classList.toggle("sel", k === antSel));
   }
   function antFeed(kind, btn) {
-    if (!running || paused || gameOver) return;
+    if (!running || paused || gameOver || antBar.classList.contains("off")) return;
     const a = ants.filter(o => o.state === "ask" && !o.promised && o.want === kind).sort((p, q) => p.askedAt - q.askedAt)[0];
     btn.animate([{ scale: 1 }, { scale: .86 }, { scale: 1 }], { duration: 220, easing: "ease-out" });
     if (!a) {
@@ -1187,10 +1189,13 @@ import { moveMenu, resetMenu } from "./menu/motion";
       return;
     }
     a.promised = true; a.bubble.remove(); a.bubble = null;
+    if (!ants.some(o => o.state === "ask" && !o.promised)) antBar.classList.add("off");
     // Thrown from its button in a small arc to a free spot on the ground; the ant walks over once it lands
     let x = 0, y = 0;
+    const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .2, TOP_PAD + A * 2.2));
     for (let i = 0; i < 40; i++) {
-      x = rand(A * .8, W - A * .8); y = rand(Math.min(antG.bot - A * .1, Math.max(antG.top + A * .2, TOP_PAD + A * 2.2)), antG.bot - A * .1);
+      const t = rand(0, Math.PI * 2), d = rand(A * 1.3, A * 3.4);
+      x = clamp(a.x + Math.cos(t) * d, A * .8, W - A * .8); y = clamp(a.y + Math.sin(t) * d * .6, top, antG.bot - A * .1);
       const nearHill = Math.abs(x - antHill.x) < antHill.w * .7 && y < antHill.y + antHill.h * 1.1;
       if (!nearHill && !ants.some(o => Math.hypot(o.x - x, o.y - y) < A * 1.1) && !foods.some(o => Math.hypot(o.x - x, o.y - y) < A)) break;
     }
@@ -1223,10 +1228,14 @@ import { moveMenu, resetMenu } from "./menu/motion";
     const sp = LV().speed * clamp(MIN / 700, .7, 1.2);
     antClock += dt;
     const holeBusy = () => ants.some(a => a.state === "out" || a.state === "in");
-    if (antQueue.length && running && !holeBusy() && antClock >= antNextOut) { antEmerge(antQueue.shift()); antNextOut = antClock + ANT_GAP; }
+    if (!antPick && antQueue.length && running && !holeBusy() && antClock >= antNextOut) { antEmerge(antQueue.shift()); antNextOut = antClock + ANT_GAP; }
     if (antPick && running && !gameOver && antClock >= antNextOut) {
-      const waiting = ants.filter(a => !a.food).length, fed = ants.length - waiting;
-      if (waiting < LV().ants && caughtInLevel + fed + waiting < LV().goal) { antAsk(); antNextOut = antClock + ANT_GAP * .6; }
+      if (!ants.length && !antQueue.length) { antGroup(); antNextOut = antClock + .8; }
+      else if (antQueue.length) { antAsk(antQueue.shift()); antNextOut = antClock + .55; }
+    }
+    if (antBar) {
+      const asking = ants.some(a => a.state === "ask" && !a.promised);
+      if (antBar.classList.contains("off") === asking) antBar.classList.toggle("off", !asking);
     }
     for (const f of foods) {
       f.t += dt; f.bobT += dt;
@@ -1244,7 +1253,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
           if (!holeBusy()) { a.state = "home"; antSetPose(a, "walk"); }
         } else {
           const to = a.state !== "walk" ? a.exit ?? antHill : f ? { x: f.x - a.face * A * .36, y: f.y } : a.spot, tx = to.x, ty = to.y;
-          const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), step = sp * antScale(a.y) * dt * (a.food === null ? 1.5 : 1);
+          const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), step = sp * antScale(a.y) * dt * (antPick ? 1.6 : 1);
           if (a.goal !== a.state) { a.goal = a.state; a.best = d; a.stuck = 0; }
           if (d < a.best - 2) { a.best = d; a.stuck = 0; }
           else if ((a.stuck += dt) > 1.2) { a.ghost = 1.5; a.stuck = 0; a.best = d; }
@@ -1839,7 +1848,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // ================= What's new =================
   // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
   // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
-  // "2.0.0-beta.7" comes before "2.0.0"
+  // "2.0.0-beta.8" comes before "2.0.0"
   const parts = v => { const [core, pre] = v.split("-"), n = core.split(".").map(Number);
     return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.split(".")[1]) || 0 : Infinity]; };
   const newer = (a, b) => { const x = parts(a), y = parts(b);

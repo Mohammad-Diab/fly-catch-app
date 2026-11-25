@@ -6,7 +6,7 @@
   src:url(../fonts/baloo-bhaijaan-2-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 
 :root{
-  --build:50;
+  --build:51;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
@@ -366,7 +366,8 @@ body[data-mode="ants"]{--sky-top:#9FD4F2;--sky-bot:#FFF1D2;--hill-far:#B9D98A;--
 .antbubble.wish .d2{animation:dotIn .3s both}
 @keyframes cloudIn{0%{scale:0}60%{scale:1.15}100%{scale:1}}
 @keyframes dotIn{0%{scale:0}60%{scale:1.35}100%{scale:1}}
-.antbar{position:absolute;left:50%;translate:-50% 0;z-index:6;display:flex;gap:min(calc(var(--a) * .16),2.4vw)}
+.antbar{position:absolute;left:50%;translate:-50% 0;z-index:6;display:flex;gap:min(calc(var(--a) * .16),2.4vw);transition:opacity .25s,scale .3s cubic-bezier(.3,1.5,.5,1)}
+.antbar.off{opacity:0;scale:.7;pointer-events:none}
 .antbar button{width:min(calc(var(--a) * .82),16vw);aspect-ratio:1;border:0;border-radius:50%;padding:min(calc(var(--a) * .12),2.2vw);background:#fff;
   box-shadow:0 4px 0 #E3D3BD,0 8px 16px rgba(0,0,0,.16);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .antbar button:focus-visible,.antbar button.sel{outline:5px solid #3FB8A8;outline-offset:3px}
