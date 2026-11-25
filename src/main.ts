@@ -12,11 +12,11 @@ import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from
 import { moveMenu, resetMenu } from "./menu/motion";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
-  const VERSION = "2.0.0-beta.2";
+  const VERSION = "2.0.0-beta.3";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 45;
+  const BUILD = 46;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -1024,6 +1024,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
     { speed: 180, goal: 6, foods: 5, flies: 2 },
   ];
   const ANT_MAX_FOOD = 2, ANT_PEEK_AFTER = 6, ANT_HUNGRY_AFTER = 12;
+  // Odds of this level's food, then each earlier one; with fewer foods the same weights are shared among those there are
+  const ANT_ODDS = [50, 25, 15, 10, 5];
   document.querySelectorAll('[data-ico="ant"]').forEach(e => { e.innerHTML = ANT_SVG; });
   // The menu's moving pictures: drawn on canvases (src/menu/icons.ts)
   const heroShadow = { dy: 12, blur: 10, color: "rgba(0,0,0,.16)" }, icoShadow = { dy: 3, blur: 2, color: "rgba(0,0,0,.2)" };
@@ -1034,7 +1036,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   addIcon($("antBtn").querySelector(".ico"), antLook, icoShadow);
 
   let ants = [], foods = [], A = 90, antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null;
-  let antIdle = 0, antPeeked = false, antPeekEls = null, antQueue = [], antClock = 0, antNextOut = 0;
+  let antIdle = 0, antPeeked = false, antPeekEls = null, antWish = -1, antQueue = [], antClock = 0, antNextOut = 0;
   const antScale = y => .82 + .28 * clamp((y - antG.top) / Math.max(1, antG.bot - antG.top), 0, 1);
   function antMeasure() {
     A = S * 1.3;
@@ -1069,7 +1071,13 @@ import { moveMenu, resetMenu } from "./menu/motion";
   }
   function antClear() {
     antHidePeek();
-    ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = null; antIdle = 0; antPeeked = false;
+    antWish = -1; ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = null; antIdle = 0; antPeeked = false;
+  }
+  function antPickFood() {
+    const n = LV().foods, w = ANT_ODDS.slice(0, n);
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < n; i++) if ((r -= w[i]) < 0) return n - 1 - i;
+    return n - 1;
   }
   function antTap(px, py) {
     let max = ANT_MAX_FOOD;
@@ -1080,9 +1088,10 @@ import { moveMenu, resetMenu } from "./menu/motion";
     const y = clamp(py + A * 1.2, antG.top, antG.bot), dx = x - antHill.x, dy = (y - antHill.y) / .55;
     if (Math.hypot(dx, dy) < antHill.w * .45) x = antHill.x + (dx < 0 ? -1 : 1) * antHill.w * .55;
     const k = antScale(y), fall = Math.max(0, (y - py) / k - A * .25);
-    const f = { x, y, kind: Math.floor(Math.random() * LV().foods), t: 0, ant: null, carried: false,
+    const f = { x, y, kind: antWish >= 0 ? antWish : antPickFood(), t: 0, ant: null, carried: false,
       fall: { dx: (px - x) / k, dy: -fall, dur: (240 + fall * .5) / 1000 },   // from the hand, after a moment; lands in antStep
       landedAt: -1, bitten: false, bob: false, bobT: 0 };
+    antWish = -1;
     foods.push(f);
     return { x: px, y: y - k * (fall + A * .25) };
   }
@@ -1192,7 +1201,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     layer.append(box, ...(bubble ? [bubble] : []));
     antPeekEls = { box, bubble };
     antPlacePeek();
-    if (hungry) sfx.antRumble(); else sfx.antPeek();
+    if (hungry) { antWish = LV().foods - 1; sfx.antRumble(); } else sfx.antPeek();
     box.firstElementChild.addEventListener("animationend", e => { if (e.target === box.firstElementChild && e.animationName !== "antWiggle") antHidePeek(); });
   }
   function antPlacePeek() {
@@ -2090,7 +2099,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     for (const f of flies) if (!f.top) drawFlier(x, f, S * f.sc, sha, d);
     for (const f of flies) if (f.top) drawFlier(x, f, S * f.sc, sha, d);   // a caught fly stays in front
   }
-  if (dev) window.__fc = { flies: () => flies, bugs: () => bugs, ants: () => ants, glass, stage };
+  if (dev) window.__fc = { flies: () => flies, bugs: () => bugs, ants: () => ants, foods: () => foods, glass, stage };
   let last = 0, lastLight = 0;
   const FLY_BUZZ = .024;   // single fly volume
   const BEE_BUZZ = .0113;   // tuned 25% clearer than one fly

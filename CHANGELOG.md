@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0-beta.3 · 2026-11-25
+
+- Feed the ants: when the ant pops out asking for food, the next tap drops exactly that food
+- Otherwise this level's new food comes most often, then each older one less (50, 25, 15, 10, 5)
+
 ## 2.0.0-beta.2 · 2026-11-25
 
 - One finger at a time: a second finger or a whole hand on the screen does nothing
