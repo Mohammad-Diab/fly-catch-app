@@ -14,6 +14,8 @@
   "bfPickSub": "Only butterflies that match the flower",
   "antBtn": "Feed the ants",
   "antSub": "Tap the ground to drop food",
+  "antPickBtn": "What does the ant want?",
+  "antPickSub": "Give each ant the food it asks for",
   "chBtn": "Challenge",
   "chSub": "Points & timer",
   "holdHint": "Press and hold",
@@ -37,6 +39,7 @@
   "plusSec": "+{n} seconds",
   "thatsBee": "That's a bee!",
   "wrongBf": "Not this butterfly!",
+  "antNo": "No ant wants that!",
 
   "paused": "Paused",
   "resume": "▶ Resume",

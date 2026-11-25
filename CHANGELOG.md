@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-beta.5 · 2026-11-25
+
+- New mode, "What does the ant want?" (the round button beside Feed the ants): each ant asks for a food, tap that food at the top to feed it
+- Food no ant wants doesn't drop; a gentle "No ant wants that!" shows instead
+- 5 levels: 1 ant and 1 food, then up to 3 ants and 5 foods
+
 ## 2.0.0-beta.4 · 2026-11-25
 
 - Feed the ants: a new drawn hand with a green sleeve drops the food, the same on every device
