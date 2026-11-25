@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0-beta.4 · 2026-11-25
+
+- Feed the ants: a new drawn hand with a green sleeve drops the food, the same on every device
+
 ## 2.0.0-beta.3 · 2026-11-25
 
 - Feed the ants: when the ant pops out asking for food, the next tap drops exactly that food

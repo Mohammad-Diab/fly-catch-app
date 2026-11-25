@@ -12,11 +12,11 @@ import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from
 import { moveMenu, resetMenu } from "./menu/motion";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
-  const VERSION = "2.0.0-beta.3";
+  const VERSION = "2.0.0-beta.4";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 46;
+  const BUILD = 47;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -46,16 +46,18 @@ import { moveMenu, resetMenu } from "./menu/motion";
   <circle cx="111.1" cy="51.3" r="4.5" fill="#4F8FC4"/>
 </svg>`;
 
-  const HAND_SVG = `<svg viewBox="0 0 200 200" aria-hidden="true"><text x="100" y="118" font-size="100" text-anchor="middle">\u{1FAF3}</text></svg>`;
-  const HAND_OK = (() => {
-    try {
-      const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-      c.canvas.width = c.canvas.height = 20; c.font = "16px sans-serif"; c.textBaseline = "top"; c.fillText("\u{1FAF3}", 0, 0);
-      const d = c.getImageData(0, 0, 20, 20).data;
-      for (let i = 0; i < d.length; i += 4) if (d[i + 3] && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) return true;
-    } catch {}
-    return false;
-  })();
+  const HAND_SVG = `<svg viewBox="0 0 200 200" aria-hidden="true">
+<g stroke="#A8653F" stroke-width="5" fill="#FFD1A9" stroke-linejoin="round">
+  <g class="th"><rect x="44" y="40" width="24" height="46" rx="12" transform="rotate(30 56 44)"/></g>
+  <g class="f f1"><rect x="62" y="56" width="21" height="56" rx="10.5"/></g>
+  <g class="f f2"><rect x="82" y="58" width="21" height="62" rx="10.5"/></g>
+  <g class="f f3"><rect x="102" y="58" width="21" height="60" rx="10.5"/></g>
+  <g class="f f4"><rect x="122" y="56" width="19" height="50" rx="9.5"/></g>
+  <rect x="58" y="26" width="86" height="54" rx="26"/></g>
+<circle cx="78" cy="52" r="6" fill="#FF8FA3" opacity=".5"/><circle cx="124" cy="52" r="6" fill="#FF8FA3" opacity=".5"/>
+<path d="M70 2H132L136 34Q101 46 66 34Z" fill="#4CB860" stroke="#2E7D3E" stroke-width="5" stroke-linejoin="round"/>
+<path d="M70 22Q101 32 132 22" fill="none" stroke="#FFD75E" stroke-width="7" stroke-linecap="round"/>
+</svg>`;
 
   const DOWNLOAD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="M7 10l5 5 5-5"/><path d="M4.5 20h15"/></svg>`;
 
@@ -1225,7 +1227,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const NET_ART = {
     fly: { svg: NET_SVG, hx: 80, hy: 80, r: 64 },
     butterfly: { svg: BFNET_SVG, hx: 70, hy: 60, r: 48 },
-    hand: { svg: HAND_SVG, hx: 100, hy: 64, k: () => A * .5 / 46 },   // hotspot in the middle of the hand, where the food starts
+    hand: { svg: HAND_SVG, hx: 100, hy: 100, k: () => A * .5 / 46 },   // hotspot at the fingertips, where the food starts
   };
   const netArt = () => NET_ART[MODE === "butterflies" ? "butterfly" : MODE === "ants" ? "hand" : "fly"];
   const netK = a => a.k ? a.k() : NET_R / a.r;
@@ -1252,7 +1254,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // Net follows the mouse; the system cursor hides only while it's shown
   let mouseIn = false, overUI = false, swooping = false, lastMouse = null, usingMouse = false;
   function syncCursor() {
-    const aim = running && !paused && usingMouse && mouseIn && !overUI && (MODE !== "ants" || HAND_OK);
+    const aim = running && !paused && usingMouse && mouseIn && !overUI;
     glass.classList.toggle("aiming", aim);
     cursorNet.classList.toggle("away", !aim || swooping);
   }
@@ -1577,7 +1579,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (MODE === "ants") {
       const at = antTap(px, py);
       if (at) {
-        if (HAND_OK) handDrop(at, e.pointerType === "mouse");
+        handDrop(at, e.pointerType === "mouse");
         if (e.pointerType === "mouse") {
           swooping = true; syncCursor();
           setTimeout(() => { swooping = false; netToMouse(); syncCursor(); }, 620);
@@ -1703,7 +1705,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // ================= What's new =================
   // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
   // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
-  // "2.0.0-beta.3" comes before "2.0.0"
+  // "2.0.0-beta.4" comes before "2.0.0"
   const parts = v => { const [core, pre] = v.split("-"), n = core.split(".").map(Number);
     return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.split(".")[1]) || 0 : Infinity]; };
   const newer = (a, b) => { const x = parts(a), y = parts(b);

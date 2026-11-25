@@ -1,5 +1,5 @@
 // Offline support; keep VERSION in sync with src/main.ts, or installed apps stay on the old version
-const VERSION = "2.0.0-beta.3";
+const VERSION = "2.0.0-beta.4";
 const CACHE = "fly-catch-" + VERSION;
 
 const CORE = [
