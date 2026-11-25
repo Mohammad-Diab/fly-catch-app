@@ -11,6 +11,7 @@ A plan is a list of steps run in order. Each step can have:
   dark    true or false: switch the page to the dark or light theme (prefers-color-scheme) first
   calm    true or false: ask for less motion (prefers-reduced-motion) first
   layers  true to print Chrome's composited layers with their reasons (what the GPU keeps separately)
+  keys    real key presses after js, e.g. "Tab Tab Enter:0.8 ArrowRight:0.5 Space 2" (:seconds holds the key down)
 Rows show frames per second, Chrome's CPU (all its processes, % of one core), the busiest GPU engine (Windows),
 and main-thread time spent in tasks, scripts, style and layout. JavaScript errors are collected in window.__errs.
 Dev builds expose window.__fc (flies, bugs, ants, glass) for plans that need game state.
@@ -135,6 +136,21 @@ def stop_chrome():
                    capture_output=True)
 
 
+KEYS = {"Enter": (13, "Enter", "\r"), "Space": (32, "Space", " "), "Tab": (9, "Tab", ""), "Escape": (27, "Escape", ""),
+        "ArrowLeft": (37, "ArrowLeft", ""), "ArrowUp": (38, "ArrowUp", ""), "ArrowRight": (39, "ArrowRight", ""), "ArrowDown": (40, "ArrowDown", "")}
+
+
+def press_key(ws, name, hold):
+    vk, code, text = KEYS.get(name) or (ord(name.upper()), ("Digit" if name.isdigit() else "Key") + name.upper(), name)
+    key = " " if name == "Space" else name
+    ws.call("Input.dispatchKeyEvent", type="keyDown", key=key, code=code, windowsVirtualKeyCode=vk, text=text)
+    end = time.time() + hold
+    while time.time() < end:
+        time.sleep(.1)
+        ws.call("Input.dispatchKeyEvent", type="keyDown", key=key, code=code, windowsVirtualKeyCode=vk, autoRepeat=True)
+    ws.call("Input.dispatchKeyEvent", type="keyUp", key=key, code=code, windowsVirtualKeyCode=vk)
+
+
 def main():
     args = sys.argv[1:]
     out_dir = args[args.index("--out") + 1] if "--out" in args else tempfile.gettempdir()
@@ -178,6 +194,9 @@ def main():
                 ws.call("Emulation.setEmulatedMedia", features=[{"name": k, "value": v} for k, v in media.items()])
             if "js" in step:
                 ws.js(step["js"])
+            for k in step.get("keys", "").split():
+                name, _, hold = k.partition(":")
+                press_key(ws, name, float(hold or 0))
             ws.js("(()=>{let s=document.getElementById('__probe');if(!s){s=document.createElement('style');"
                   "s.id='__probe';document.head.appendChild(s)}s.textContent=%s})()" % json.dumps(step.get("css", "")))
             time.sleep(step.get("settle", 3))

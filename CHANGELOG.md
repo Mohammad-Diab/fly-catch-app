@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-beta.6 · 2026-11-25
+
+- Play with the keyboard: the arrows (or WASD) move the net and Space or Enter catches; Esc pauses
+- What does the ant want?: left and right pick a food, Space or Enter gives it, or press 1 to 5
+- Menus work with Tab and Enter; hold Enter on Challenge to start it
+
 ## 2.0.0-beta.5 · 2026-11-25
 
 - New mode, "What does the ant want?" (the round button beside Feed the ants): each ant asks for a food, tap that food at the top to feed it

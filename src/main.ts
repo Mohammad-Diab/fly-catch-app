@@ -12,11 +12,11 @@ import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from
 import { moveMenu, resetMenu } from "./menu/motion";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
-  const VERSION = "2.0.0-beta.5";
+  const VERSION = "2.0.0-beta.6";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 48;
+  const BUILD = 49;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -1048,7 +1048,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   addIcon($("antBtn").querySelector(".ico"), antLook, icoShadow);
 
   let ants = [], foods = [], A = 90, antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null;
-  let antIdle = 0, antPeeked = false, antPeekEls = null, antWish = -1, antBar = null, antQueue = [], antClock = 0, antNextOut = 0;
+  let antIdle = 0, antPeeked = false, antPeekEls = null, antWish = -1, antBar = null, antSel = -1, antQueue = [], antClock = 0, antNextOut = 0;
   const antScale = y => .82 + .28 * clamp((y - antG.top) / Math.max(1, antG.bot - antG.top), 0, 1);
   function antMeasure() {
     A = S * 1.3;
@@ -1088,6 +1088,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     antHidePeek();
     for (const a of ants) if (a.bubble) a.bubble.remove();
     if (antBar) { antBar.remove(); antBar = null; }
+    antSel = -1;
     antWish = -1; ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = null; antIdle = 0; antPeeked = false;
   }
   function antPickFood() {
@@ -1152,8 +1153,15 @@ import { moveMenu, resetMenu } from "./menu/motion";
         e.preventDefault(); sfx.init();
         antFeed(+b.dataset.k, b);
       });
+      for (const b of antBar.children) b.addEventListener("click", e => { if (e.detail === 0) antFeed(+b.dataset.k, b); });   // Enter or Space on a focused food
+      if (antSel >= 0) antSelect(antSel);
     }
     antBar.style.top = TOP_PAD + "px";
+  }
+  function antSelect(i) {
+    const n = antBar.children.length;
+    antSel = (i + n) % n;
+    [...antBar.children].forEach((b, k) => b.classList.toggle("sel", k === antSel));
   }
   function antFeed(kind, btn) {
     if (!running || paused || gameOver) return;
@@ -1627,6 +1635,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
 
   function startGame(mode) {
     if (typeof mode === "string") MODE = mode;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // Space and Enter now play, not press the menu button again
     document.body.classList.toggle("challenge", isCh());
     document.body.dataset.mode = MODE;
     syncNetArt();
@@ -1664,13 +1673,16 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (!running) return;
     if (e.target.closest("button, .overlay.show")) return;
     const r = glass.getBoundingClientRect();
-    const px = e.clientX - r.left, py = e.clientY - r.top;
+    playTap(e.clientX - r.left, e.clientY - r.top, e.pointerType === "mouse");
+  });
+  // A tap or click on the play area, or Space with the keyboard net (mouse: the net is on screen and swoops from it)
+  function playTap(px, py, mouse) {
     if (MODE === "ants") {
       if (antPick) return;
       const at = antTap(px, py);
       if (at) {
-        handDrop(at, e.pointerType === "mouse");
-        if (e.pointerType === "mouse") {
+        handDrop(at, mouse);
+        if (mouse) {
           swooping = true; syncCursor();
           setTimeout(() => { swooping = false; netToMouse(); syncCursor(); }, 620);
         }
@@ -1680,7 +1692,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (MODE === "butterflies") {
       const hit = bfTap(px, py);
       if (!hit) swoop(px, py, false, false);
-      if (e.pointerType === "mouse") {
+      if (mouse) {
         swooping = true; syncCursor();
         setTimeout(() => { swooping = false; netToMouse(); syncCursor(); }, hit ? 1300 : 420);
       }
@@ -1692,11 +1704,11 @@ import { moveMenu, resetMenu } from "./menu/motion";
     const hits = flies.filter(f => !isBee(f) && (isAlive(f) || leaving(f)) && inReach(f));
     const beeHits = flies.filter(f => isBee(f) && (isAlive(f) || (leaving(f) && !f.dodged)) && inReach(f));
 
-    if (isCh() && e.pointerType === "mouse") {
+    if (isCh() && mouse) {
       swat();   // instant, as fast as touch
     } else {
       swoop(px, py, hits.length > 0, isCh());   // quick in challenge, lingers otherwise
-      if (e.pointerType === "mouse") {
+      if (mouse) {
         swooping = true; syncCursor();
         setTimeout(() => { swooping = false; netToMouse(); syncCursor(); }, hits.length ? 900 : 420);
       }
@@ -1728,7 +1740,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       beeHits.forEach(f => dodge(f, px, py));
       miss.sayNow();
     }
-  });
+  }
 
   glass.addEventListener("pointermove", e => {
     usingMouse = e.pointerType === "mouse";
@@ -1758,19 +1770,27 @@ import { moveMenu, resetMenu } from "./menu/motion";
     let timer = null, ready = false;
     btn.style.setProperty("--hold", HOLD_MS + "ms");
     const reset = () => { clearTimeout(timer); ready = false; btn.classList.remove("holding", "ready"); };
-    btn.addEventListener("pointerdown", e => {
-      if (e.button > 0) return;
+    const down = () => {
       reset(); btn.classList.add("holding");
       timer = setTimeout(() => { ready = true; btn.classList.add("ready"); }, HOLD_MS);
-    });
-    btn.addEventListener("pointerup", () => {
+    };
+    const up = () => {
       const go = ready;
       reset();
       if (go) { sfx.init(); sfx.uiOn(); action(); return; }
       btn.classList.remove("nudge"); void btn.offsetWidth; btn.classList.add("nudge");
       btn.addEventListener("animationend", () => btn.classList.remove("nudge"), { once: true });
       showHint(btn);
+    };
+    btn.addEventListener("pointerdown", e => { if (e.button <= 0) down(); });
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      if (!e.repeat) down();
     });
+    btn.addEventListener("keyup", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); up(); } });
+    btn.addEventListener("blur", reset);
     btn.addEventListener("pointerleave", reset);
     btn.addEventListener("pointercancel", reset);
     btn.addEventListener("click", e => { if (e.detail === 0) action(); });   // keyboard activates right away
@@ -1796,7 +1816,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // ================= What's new =================
   // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
   // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
-  // "2.0.0-beta.5" comes before "2.0.0"
+  // "2.0.0-beta.6" comes before "2.0.0"
   const parts = v => { const [core, pre] = v.split("-"), n = core.split(".").map(Number);
     return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.split(".")[1]) || 0 : Infinity]; };
   const newer = (a, b) => { const x = parts(a), y = parts(b);
@@ -2028,6 +2048,68 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (e.key !== "Escape" && e.key !== "p" && e.key !== "P") return;
     if (paused) resumeGame(); else pauseGame();
   });
+
+  // Keyboard play: the arrows (or WASD) move the net and Space or Enter catches; in "What does the ant want?"
+  // left and right pick a food in the bar, Space or Enter gives it, and 1-5 give a food straight away
+  const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+  const keysDown = new Set();
+  let keyLoop = 0;
+  const keyName = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const playingNow = () => running && !paused && !gameOver && !document.querySelector(".overlay.show");
+  function keyAim() {
+    const r = glass.getBoundingClientRect();
+    if (!lastMouse || !mouseIn) lastMouse = { x: r.left + r.width / 2, y: r.top + r.height * .62 };
+    usingMouse = true; mouseIn = true; overUI = false;
+    netToMouse(); syncCursor();
+  }
+  function keyMove() {
+    let t0 = performance.now();
+    keyLoop = requestAnimationFrame(function go(t) {
+      const dt = Math.min(.05, (t - t0) / 1000); t0 = t;
+      let dx = 0, dy = 0;
+      keysDown.forEach(k => { const d = KEY_DIR[k]; if (d) { dx += d[0]; dy += d[1]; } });
+      if ((!dx && !dy) || !playingNow()) { keyLoop = 0; return; }
+      const r = glass.getBoundingClientRect(), v = MIN * .9 * dt / Math.hypot(dx, dy);
+      lastMouse = { x: clamp(lastMouse.x + dx * v, r.left + 8, r.right - 8), y: clamp(lastMouse.y + dy * v, r.top + TOP_PAD, r.bottom - 8) };
+      netToMouse();
+      keyLoop = requestAnimationFrame(go);
+    });
+  }
+  addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !playingNow()) return;
+    const k = keyName(e), act = k === " " || k === "Enter";
+    if (act && document.activeElement?.closest?.("button, a")) return;   // a focused button keeps its own Space and Enter
+    if (MODE === "ants" && antPick) {
+      if (!antBar) return;
+      const n = antBar.children.length;
+      if (k >= "1" && k <= "9") {
+        e.preventDefault();
+        if (+k <= n) { antSelect(+k - 1); antFeed(+k - 1, antBar.children[+k - 1]); }
+      } else if (k === "ArrowLeft" || k === "ArrowRight" || k === "a" || k === "d") {
+        e.preventDefault();
+        const right = k === "ArrowRight" || k === "d", rtl = getComputedStyle(antBar).direction === "rtl";
+        antSelect(antSel < 0 ? 0 : antSel + (right !== rtl ? 1 : -1));
+      } else if (act) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (antSel < 0) antSelect(0); else antFeed(antSel, antBar.children[antSel]);
+      }
+      return;
+    }
+    if (KEY_DIR[k]) {
+      e.preventDefault();
+      keyAim(); keysDown.add(k);
+      if (!keyLoop) keyMove();
+    } else if (act) {
+      e.preventDefault();
+      if (e.repeat) return;
+      keyAim(); sfx.init();
+      const r = glass.getBoundingClientRect();
+      playTap(lastMouse.x - r.left, lastMouse.y - r.top, true);
+    }
+  });
+  addEventListener("keyup", e => keysDown.delete(keyName(e)));
+  addEventListener("blur", () => keysDown.clear());
 
   // Back to start from any end screen; cancels auto-restart
   function goStart() {
