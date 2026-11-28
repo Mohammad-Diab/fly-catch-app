@@ -11,6 +11,7 @@ A plan is a list of steps run in order. Each step can have:
   dark    true or false: switch the page to the dark or light theme (prefers-color-scheme) first
   calm    true or false: ask for less motion (prefers-reduced-motion) first
   layers  true to print Chrome's composited layers with their reasons (what the GPU keeps separately)
+  size    [width, height]: resize the page first, e.g. [412, 860] then [860, 412] to turn a phone
   keys    real key presses after js, e.g. "Tab Tab Enter:0.8 ArrowRight:0.5 Space 2" (:seconds holds the key down)
 Rows show frames per second, Chrome's CPU (all its processes, % of one core), the busiest GPU engine (Windows),
 and main-thread time spent in tasks, scripts, style and layout. JavaScript errors are collected in window.__errs.
@@ -192,6 +193,9 @@ def main():
                 media["prefers-reduced-motion"] = "reduce" if step["calm"] else "no-preference"
             if "dark" in step or "calm" in step:
                 ws.call("Emulation.setEmulatedMedia", features=[{"name": k, "value": v} for k, v in media.items()])
+            if "size" in step:
+                w, h = step["size"]
+                ws.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=w < h)
             if "js" in step:
                 ws.js(step["js"])
             for k in step.get("keys", "").split():

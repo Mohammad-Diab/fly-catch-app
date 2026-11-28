@@ -1029,7 +1029,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const ANT_PICK_LEVELS = [
     { speed: 140, goal: 3, foods: 1, ants: 1, flies: 2 },
     { speed: 150, goal: 4, foods: 2, ants: 2, flies: 2 },
-    { speed: 160, goal: 5, foods: 3, ants: 2, flies: 2 },
+    { speed: 160, goal: 6, foods: 3, ants: 2, flies: 2 },
     { speed: 170, goal: 6, foods: 4, ants: 3, flies: 2 },
     { speed: 180, goal: 6, foods: 5, ants: 3, flies: 2 },
   ];
@@ -1047,7 +1047,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   addIcon($("bfBtn").querySelector(".ico"), butterflyLook(BF_COLORS[1]), icoShadow);
   addIcon($("antBtn").querySelector(".ico"), antLook, icoShadow);
 
-  let ants = [], foods = [], A = 90, antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null;
+  let ants = [], foods = [], A = 90, antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null, antWas = null;
   let antIdle = 0, antPeeked = false, antPeekEls = null, antWish = -1, antBar = null, antSel = -1, antQueue = [], antClock = 0, antNextOut = 0;
   const antScale = y => .82 + .28 * clamp((y - antG.top) / Math.max(1, antG.bot - antG.top), 0, 1);
   function antMeasure() {
@@ -1057,6 +1057,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
     const grow = 1 + (MODE === "ants" ? level : 0) * .08, hw = A * 2.1 * grow, hh = A * .95 * grow, base = antG.top + hh * .8;
     const rtl = document.documentElement.dir === "rtl", x = rtl ? W - hw / 2 - A * .2 : hw / 2 + A * .2;
     antHill = antPick ? { x: -1e5, y: -1e5, w: 0, h: 0 } : { x, y: base - hh * .62, w: hw, h: hh };
+    if (antWas && (antWas.W !== W || antWas.H !== H)) antRefit(antWas);
+    antWas = { W, H, top: antG.top };
     if (antHillEl) {
       antHillEl.style.width = hw + "px"; antHillEl.style.height = hh + "px";
       antHillEl.style.transform = `translate(${x - hw / 2}px,${base - hh}px)`;
@@ -1065,6 +1067,17 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (antPeekEls) antPlacePeek();
     if (antBar) antBarSync();
     for (const a of ants) if (a.bubble) antPlaceWish(a);
+  }
+  // The screen turned or changed size: move everything on the ground to the same place on the new ground
+  function antRefit(was) {
+    const k = (H - antG.top) / (was.H - was.top);
+    const fit = p => { if (p) { p.x *= W / was.W; p.y = antG.top + (p.y - was.top) * k; } };
+    for (const a of ants) {
+      fit(a); fit(a.spot); fit(a.exit);
+      if (a.state === "out" || a.state === "in") { a.x = antHill.x; a.y = antHill.y; }
+    }
+    for (const q of antQueue) { fit(q.spot); fit(q.from); }
+    foods.forEach(fit);
   }
   function antStart() {
     antGroundEl = document.createElement("div"); antGroundEl.className = "antground";
@@ -1092,7 +1105,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     for (const a of ants) if (a.bubble) a.bubble.remove();
     if (antBar) { antBar.remove(); antBar = null; }
     antSel = -1;
-    antWish = -1; ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = null; antIdle = 0; antPeeked = false;
+    antWish = -1; ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = antWas = null; antIdle = 0; antPeeked = false;
   }
   function antPickFood() {
     const n = LV().foods, w = ANT_ODDS.slice(0, n);
@@ -1129,7 +1142,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     const kinds = [...Array(LV().foods).keys()].sort(() => Math.random() - .5);
     const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .25, TOP_PAD + A * 1.9)), bot = antG.bot - A * .1;
     const gap = n > 1 ? Math.min(A * 1.25, (bot - top) / (n - 1)) : 0, y0 = (top + bot) / 2 - gap * (n - 1) / 2;
-    const rtl = document.documentElement.dir === "rtl", x = W / 2 + (rtl ? 1 : -1) * A * .4;   // the bubbles sit beside the heads
+    const rtl = document.documentElement.dir === "rtl", off = clamp(W * .28, A * 1.3, W / 2 - A * .4), x = rtl ? W - off : off;   // toward the side reading starts from
     for (let i = 0; i < n; i++) {
       const y = y0 + i * gap;
       antQueue.push({ spot: { x, y }, want: kinds[i % kinds.length], from: { x: rtl ? W + A * 1.2 : -A * 1.2, y } });
@@ -1151,7 +1164,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   }
   function antPlaceWish(a) {
     const side = a.face > 0 ? (a.x < W - A * 1.6 ? 1 : -1) : (a.x > A * 1.6 ? -1 : 1);   // beside its head, the way it faces
-    a.bubble.style.transform = `translate(${a.x + side * A * .62 - (side < 0 ? A * .8 : 0)}px,${a.y - A * 1.05}px)`;
+    a.bubble.style.transform = `translate(${a.x + side * A * .45 - (side < 0 ? A * .8 : 0)}px,${a.y - A * 1.45}px)`;
     a.bubble.classList.toggle("left", side < 0);
   }
   function antBarSync() {

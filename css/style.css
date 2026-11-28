@@ -364,6 +364,10 @@ body[data-mode="ants"]{--sky-top:#9FD4F2;--sky-bot:#FFF1D2;--hill-far:#B9D98A;--
 .antbubble.wish .thought{animation:cloudIn .5s .2s both}
 .antbubble.wish .d1{animation:dotIn .3s .1s both}
 .antbubble.wish .d2{animation:dotIn .3s both}
+.antbubble.wish .d1{left:-8%;bottom:-10%}
+.antbubble.wish .d2{left:-14%;bottom:-24%}
+.antbubble.wish.left .d1{left:auto;right:-8%}
+.antbubble.wish.left .d2{left:auto;right:-14%}
 @keyframes cloudIn{0%{scale:0}60%{scale:1.15}100%{scale:1}}
 @keyframes dotIn{0%{scale:0}60%{scale:1.35}100%{scale:1}}
 .antbar{position:absolute;left:50%;translate:-50% 0;z-index:6;display:flex;gap:min(calc(var(--a) * .16),2.4vw);transition:opacity .25s,scale .3s cubic-bezier(.3,1.5,.5,1)}
