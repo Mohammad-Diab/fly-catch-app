@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0-beta.10 · 2026-11-28
+
+- What does the ant want?: ants stand toward the reading side, wishes float above the head, every group in level 3 has 2 ants
+- Turning the screen keeps the ants and their food on it
+- Bees: catching a fly that touches a bee is a good catch, no alert
+- Hold buttons shake without disappearing
+- Arabic texts: no diacritics, clearer wording where asked
+- Drawn icons instead of emoji (trophy, play, muted)
+
 ## 2.0.0-beta.9 · 2026-11-25
 
 - What does the ant want?: the star comes the moment the ant picks up its food, with its sparkle on the ant

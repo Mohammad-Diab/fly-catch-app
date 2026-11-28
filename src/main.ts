@@ -12,11 +12,11 @@ import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from
 import { moveMenu, resetMenu } from "./menu/motion";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
-  const VERSION = "2.0.0-beta.9";
+  const VERSION = "2.0.0-beta.10";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 52;
+  const BUILD = 62;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -148,7 +148,18 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const muteBtn = $("mute");
   const stage = new Stage($("stage"));
   $("heroFly").innerHTML = FLY_SVG;
-  const ICONS = { fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG };
+  const MUTED_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6"/><path d="M22 9l-5 6"/></svg>`;
+  const PLAY_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg>`;
+  const CUP_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M18 13H10v4a9 9 0 0 0 9 9M46 13h8v4a9 9 0 0 1-9 9" fill="none" stroke="#D9921B" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="29.5" y="34" width="5" height="11" fill="#E5A92A"/>
+    <path d="M18 8h28v14a14 14 0 0 1-28 0z" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M23 12v9" stroke="#FFF" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>
+    <path transform="translate(25 11) scale(.58)" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="#FFF3B0"/>
+    <rect x="20" y="44" width="24" height="6" rx="2" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5"/>
+    <rect x="16" y="50" width="32" height="8" rx="2.5" fill="#8B5A3C"/></svg>`;
+  const ICONS = { fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG, muted: MUTED_SVG, play: PLAY_SVG, cup: CUP_SVG };
   document.querySelectorAll("[data-ico]").forEach(e => { if (ICONS[e.dataset.ico]) e.innerHTML = ICONS[e.dataset.ico]; });
 
   const rand  = (a, b) => a + Math.random() * (b - a);
@@ -1600,7 +1611,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
         <div class="b-title">${T("cheers")[level] || T("cheers")[1]}</div>
         <div class="b-flies">${minis}</div>
         <div class="b-sub">${T("levelN", { n: ar(level + 1) })}</div>
-        ${isCh() ? `<div class="b-time">${T("plusSec", { n: ar(ALLOT[level]) })}</div>` : ""}
+        ${isCh() ? `<div class="b-time">${T(ALLOT[level] >= 3 && ALLOT[level] <= 10 ? "plusSecFew" : "plusSec", { n: ar(ALLOT[level]) })}</div>` : ""}
       </div>`;
     banner.classList.remove("show");
     void banner.offsetWidth;
@@ -1864,7 +1875,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // ================= What's new =================
   // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
   // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
-  // "2.0.0-beta.9" comes before "2.0.0"
+  // "2.0.0-beta.10" comes before "2.0.0"
   const parts = v => { const [core, pre] = v.split("-"), n = core.split(".").map(Number);
     return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.split(".")[1]) || 0 : Infinity]; };
   const newer = (a, b) => { const x = parts(a), y = parts(b);
