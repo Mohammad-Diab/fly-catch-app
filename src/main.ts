@@ -363,7 +363,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     };
   })();
 
-  // ================= "No!" on a bee hit =================
+  // ================= Wrong-tap sound =================
   // A short synthesized "nuh-uh" in every language; skips while the last one is still sounding, to avoid overlap
   const miss = (() => {
     let last = -Infinity;
@@ -986,7 +986,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     b.state = "flee"; b.fleeT = .7; b.flee = true;
     b.heading = b.target = Math.atan2(b.y - py, b.x - px) + rand(-.3, .3);
   }
-  // A colour with no flower gets the same clear "No!" as a bee: badge, red edge glow and the "nuh-uh" sound
+  // A colour with no flower gets the same alert as a bee: badge, red edge glow and the "nuh-uh" sound
   function bfWrong(b, px, py) {
     bfShoo(b, px, py);
     bfFlowers.forEach(fl => { fl.nudgeAt = fl.t; });
@@ -1008,7 +1008,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     }
     const wrong = near.find(b => !bfSet.flowers.includes(b.k));
     if (wrong) bfWrong(wrong, px, py);
-    near.filter(b => b !== wrong).forEach(b => bfShoo(b, px, py));   // a full flower's colour just flutters off, no "No!"
+    near.filter(b => b !== wrong).forEach(b => bfShoo(b, px, py));   // a full flower's colour just flutters off, no alert
     return false;
   }
   function bfFlyAway() { bugs.filter(b => b.state === "fly" || b.state === "flee").forEach(bfLeave); }
@@ -1782,8 +1782,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
       if (hits.length >= 2) combo(px, py, hits.length);
       hits.forEach(f => { catchFly(f); registerCatch(); });
     }
-    // "No!" is for bees only; an empty swing just plays the net sound
-    if (beeHits.length) {
+    // The alert is for a swing that hits only bees; a fly caught with a bee is still a good catch
+    if (beeHits.length && !hits.length) {
       beeAlert(beeHits[0].x, beeHits[0].y);
       beeHits.forEach(f => dodge(f, px, py));
       miss.sayNow();
