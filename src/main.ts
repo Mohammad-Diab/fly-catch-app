@@ -1826,8 +1826,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
       const go = ready;
       reset();
       if (go) { sfx.init(); sfx.uiOn(); action(); return; }
-      btn.classList.remove("nudge"); void btn.offsetWidth; btn.classList.add("nudge");
-      btn.addEventListener("animationend", () => btn.classList.remove("nudge"), { once: true });
+      // Not a CSS class: swapping the animation would replay the menu's pop-in, hiding the button for a moment
+      if (!calm.matches) btn.animate([{ rotate: "0deg" }, { rotate: "-6deg" }, { rotate: "5deg" }, { rotate: "-3deg" }, { rotate: "2deg" }, { rotate: "0deg" }], { duration: 450, easing: "ease" });
       showHint(btn);
     };
     btn.addEventListener("pointerdown", e => { if (e.button <= 0) down(); });
