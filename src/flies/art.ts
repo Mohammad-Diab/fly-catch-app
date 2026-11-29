@@ -19,12 +19,12 @@ export const FLY_SVG = `
 <circle cx="55.4" cy="23.2" r="1.9" fill="#fff" opacity=".85"/>
 <g class="wing wl">
   <ellipse cx="37" cy="61" rx="11" ry="24" transform="rotate(26 37 61)"
-           fill="rgba(214,236,255,.58)" stroke="rgba(110,140,170,.75)" stroke-width="1"/>
+           fill="rgba(222,240,255,.8)" stroke="rgba(84,116,150,.95)" stroke-width="1.5"/>
   <path d="M47 46 Q38 58 30 78 M44 52 Q36 60 28 66" stroke="rgba(110,140,170,.5)" stroke-width=".9" fill="none"/>
 </g>
 <g class="wing wr">
   <ellipse cx="63" cy="61" rx="11" ry="24" transform="rotate(-26 63 61)"
-           fill="rgba(214,236,255,.58)" stroke="rgba(110,140,170,.75)" stroke-width="1"/>
+           fill="rgba(222,240,255,.8)" stroke="rgba(84,116,150,.95)" stroke-width="1.5"/>
   <path d="M53 46 Q62 58 70 78 M56 52 Q64 60 72 66" stroke="rgba(110,140,170,.5)" stroke-width=".9" fill="none"/>
 </g>
 </svg>`;
