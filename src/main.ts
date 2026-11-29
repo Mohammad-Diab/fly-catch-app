@@ -4,6 +4,8 @@ import { drawBeeFlower, drawFlier, flowerGone, wantFliers, wantFlowers, wingsAt 
 import { BF_COLORS, addPageDefs, butterflySVG, gardenFlowerSVG } from "./butterflies/art";
 import { ANT_SVG, FOODS, HILL_SVG, PEEK_SVG } from "./ants/art";
 import { drawAnt, drawFood, wantAnts, wantFoods } from "./ants/look";
+import { LADYBUG_SVG, MUSHROOM_COLORS, mushroomSVG } from "./find/art";
+import { buildScene } from "./find/scene";
 import { bugSize, drawBug, drawGarden, drawSlot, flap, gardenGone, wantBugs, wantGarden, wantSlots } from "./butterflies/look";
 import { bakeScenery, watchColours } from "./render/scenery";
 import { Stage } from "./render/stage";
@@ -137,7 +139,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const sizePts = sc => clamp(1 / sc, .85, 1.45);   // smaller fly is harder, so more points
   let MODE = "kids", bfPick = false, antPick = false;
   const isCh = () => MODE === "challenge";
-  const LV = () => (isCh() ? CH_LEVELS : MODE === "butterflies" ? (bfPick ? BF_LEVELS : BF_EASY) : MODE === "ants" ? antLevels() : LEVELS)[level];
+  const LV = () => (isCh() ? CH_LEVELS : MODE === "butterflies" ? (bfPick ? BF_LEVELS : BF_EASY) : MODE === "ants" ? antLevels() : MODE === "find" ? FIND_LEVELS : LEVELS)[level];
   const num = n => Math.round(n).toLocaleString("en-US");   // same Western digits in both languages
 
   // ================= Elements =================
@@ -184,7 +186,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     TOP_PAD = hud.getBoundingClientRect().height + 12;   // includes CSS zoom on large screens
     glass.style.setProperty("--fly", S + "px");
     stage.resize(W, H);
-    bfMeasure(); antMeasure(); prepareArt(); bfLayout();
+    bfMeasure(); antMeasure(); findMeasure(); prepareArt(); bfLayout();
     sizeNet(cursorNet);
     fitCards(); sizeIcons();
   }
@@ -1055,6 +1057,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const ANT_ODDS = [50, 25, 15, 10, 5];
   document.querySelectorAll('[data-ico="ant"]').forEach(e => { e.innerHTML = ANT_SVG; });
   document.querySelectorAll('[data-ico="food"]').forEach(e => { e.innerHTML = FOODS[2]; });
+  document.querySelectorAll('[data-ico="ladybug"]').forEach(e => { e.innerHTML = LADYBUG_SVG; });
   // The menu's moving pictures: drawn on canvases (src/menu/icons.ts)
   const heroShadow = { dy: 12, blur: 10, color: "rgba(0,0,0,.16)" }, icoShadow = { dy: 3, blur: 2, color: "rgba(0,0,0,.2)" };
   addIcon($("heroFly"), flierLook("fly"), heroShadow);
@@ -1063,11 +1066,199 @@ import { moveMenu, resetMenu } from "./menu/motion";
   addIcon($("bfBtn").querySelector(".ico"), butterflyLook(BF_COLORS[1]), icoShadow);
   addIcon($("antBtn").querySelector(".ico"), antLook, icoShadow);
 
+  // ================= Search =================
+  // A garden picture with things hidden in it (src/find/scene.ts); the strip at the top shows what to find, in any
+  // order. A thing that isn't wanted shakes; each wanted one gets a ring and a star. Later levels hide more, smaller
+  // things, and from level 4 one kind comes in several colours, so the colour matters
+  // Each level is three rounds in its picture; a round's star comes once everything in the strip is found
+  const FIND_LEVELS = [
+    { goal: 3, find: 3, things: 4, colors: false, size: 1.7, flies: 3 },
+    { goal: 3, find: 4, things: 6, colors: false, size: 1.5, flies: 3 },
+    { goal: 3, find: 5, things: 8, colors: false, size: 1.35, flies: 3 },
+    { goal: 3, find: 5, things: 9, colors: true, size: 1.25, flies: 3 },
+    { goal: 3, find: 6, things: 11, colors: true, size: 1.15, flies: 3 },
+  ];
+  const FIND_HINT = 6, FIND_HINT_AGAIN = 4;
+  // Every picture there is to find, by kind; a kind with several pictures comes in colours
+  const FIND_KINDS = [
+    { kind: "fly", all: [() => FLY_SVG] },
+    { kind: "bee", all: [() => BEE_SVG] },
+    { kind: "ant", all: [() => ANT_SVG] },
+    { kind: "ladybug", all: [() => LADYBUG_SVG] },
+    { kind: "butterfly", all: BF_COLORS.map(c => () => butterflySVG(c).replace(/<path d="[^"]*" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"\/>/g, "")) },   // no white sticker edge
+    { kind: "flower", all: BF_COLORS.map(c => () => gardenFlowerSVG(c, 0)) },   // without its glow disc
+    { kind: "mushroom", all: MUSHROOM_COLORS.map(c => () => mushroomSVG(c)) },
+    ...FOODS.map((f, i) => ({ kind: "food" + i, all: [() => f] })),
+  ];
+  let findGround = null, findList = null, findThings = [], findSeed = 1, findWait = 0, findNextHint = FIND_HINT;
+  let findClock = 0, findLater = [], findSel = -1, findBusy = false, findDecos = [];
+  const findAfter = (sec, fn) => findLater.push({ at: findClock + sec, fn });   // game time, so it waits while paused
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Up to n points in a box, each at least `gap` from the others and from `avoid`
+  function spread(n, box, gap, avoid = []) {
+    const out = [];
+    for (let tries = 0; out.length < n && tries < n * 80; tries++) {
+      const p = { x: rand(box.x0, box.x1), y: rand(box.y0, box.y1) };
+      if ([...out, ...avoid].every(q => Math.hypot(q.x - p.x, (q.y - p.y) * 1.3) >= gap)) out.push(p);
+    }
+    return out;
+  }
+  const findUnit = () => Math.min(W, H);
+  const findStripH = () => findUnit() * .15;
+  // Pictures to hide: one random colour per kind in the first levels; later one kind in two or three colours as well
+  // Only as many of each sort as the picture has places for (a forest has few spots for food, a picnic many)
+  function findPick3(spots) {
+    const room = { bug: 0, flower: 0, mushroom: 0, food: 0 }, used = { bug: 0, flower: 0, mushroom: 0, food: 0 };
+    for (const s of spots) room[s.fits.length === 1 ? s.fits[0] : s.fits.find(f => f !== "bug") ?? "bug"]++;
+    const fits = o => { const f = findFit(o); if (used[f] >= room[f]) return false; used[f]++; return true; };
+    const all = [];
+    for (const g of FIND_KINDS) g.all.forEach((svg, i) => all.push({ key: g.kind + i, kind: g.kind, svg }));
+    shuffle(all);
+    const out = [], kinds = new Set();
+    if (LV().colors) {
+      const g = shuffle(FIND_KINDS.filter(g => g.all.length > 1))[0];
+      all.filter(o => o.kind === g.kind).slice(0, Math.random() < .5 ? 2 : 3).forEach(o => { if (fits(o)) out.push(o); });
+      kinds.add(g.kind);
+    }
+    for (const o of all) if (out.length < LV().things && !kinds.has(o.kind) && fits(o)) { out.push(o); kinds.add(o.kind); }
+    return out;
+  }
+  function findLayout(wait = .5) {   // the strip comes after the level banner has gone
+    findSeed = (Math.random() * 1e9) | 0; findSel = -1; findBusy = true;
+    const scene = buildScene(W, H, findSeed, TOP_PAD + findStripH(), level);
+    findThings = findPick3(scene.spots).map(o => ({ ...o, spot: null, wanted: false, found: false }));
+    findSeat(scene.spots);
+    findThings = findThings.filter(t => t.spot);
+    shuffle(findThings).slice(0, LV().find).forEach(t => { t.wanted = true; });
+    if (LV().colors && !findThings.some(t => t.wanted && findThings.some(o => o !== t && o.kind === t.kind))) {   // one of the coloured ones is wanted
+      const c = findThings.find(t => findThings.some(o => o !== t && o.kind === t.kind)), w = findThings.find(t => t.wanted);
+      if (c && w) { w.wanted = false; c.wanted = true; }
+    }
+    findDraw();
+    findList.classList.remove("on");
+    findAfter(wait, () => { findList.classList.add("on"); findWait = 0; findNextHint = FIND_HINT; findBusy = false; sfx.antPeek(); });
+  }
+  // Each thing to a free place that suits it: bugs on leaves, bark and rails, flowers and mushrooms in the ground, food on the cloth
+  const findFit = t => t.kind === "flower" ? "flower" : t.kind === "mushroom" ? "mushroom" : t.kind.startsWith("food") ? "food" : "bug";
+  function findSeat(spots) {
+    const taken = new Set(findThings.map(t => t.spot).filter(Boolean)), ids = new Set(spots.map(s => s.id));
+    for (const t of shuffle([...findThings])) {
+      if (t.spot && ids.has(t.spot)) continue;
+      const s = shuffle(spots.filter(s => !taken.has(s.id) && s.fits.includes(findFit(t))))[0];
+      t.spot = s ? s.id : null;
+      if (s) taken.add(s.id);
+    }
+  }
+  // Draws the picture for this screen, each thing in its hiding place
+  function findDraw() {
+    const k = findUnit(), scene = buildScene(W, H, findSeed, TOP_PAD + findStripH(), level), byId = new Map(scene.spots.map(s => [s.id, s]));
+    findSeat(scene.spots);   // a place under the strip on this screen moves its thing to another
+    findDecos = scene.decos;
+    let mid = "";
+    findThings.forEach((t, i) => {
+      const s = byId.get(t.spot);
+      if (!s || t.found) return;   // found things are gone from the picture
+      const z = k * s.size * LV().size;
+      t.x = s.x; t.y = s.y; t.z = z;
+      const shadow = s.shadow ? `<ellipse cx="${s.x.toFixed(1)}" cy="${(s.y + z * .4).toFixed(1)}" rx="${(z * .36).toFixed(1)}" ry="${(z * .08).toFixed(1)}" fill="rgba(30,60,30,.22)"/>` : "";
+      mid += `<g class="fthing${t.found ? " found" : ""}" data-i="${i}">${shadow}<g class="fbody"><g transform="rotate(${s.angle} ${s.x.toFixed(1)} ${s.y.toFixed(1)})">${t.svg().replace("<svg", `<svg x="${(s.x - z / 2).toFixed(1)}" y="${(s.y - z / 2).toFixed(1)}" width="${z.toFixed(1)}" height="${z.toFixed(1)}"`)}</g></g>` +
+        `<circle class="fring" cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${(z * .66).toFixed(1)}"/></g>`;
+    });
+    findGround.innerHTML = `<svg class="fscene" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><g>${scene.back}</g><g>${mid}</g><g class="ffront">${scene.front}</g></svg>`;
+    findThings.forEach((t, i) => { t.el = t.found ? null : findGround.querySelector(`.fthing[data-i="${i}"]`); });
+    findList.style.top = TOP_PAD + "px";
+    findList.style.setProperty("--z", findStripH() + "px");
+    findList.innerHTML = findThings.filter(t => t.wanted).map(t => `<span class="${t.found ? "done" : ""}" data-key="${t.key}">${t.svg()}</span>`).join("");
+    findThings.forEach((t, i) => t.el?.classList.toggle("sel", i === findSel));
+  }
+  function findStart() {
+    findGround = document.createElement("div"); findGround.className = "findground";
+    flora.append(findGround);
+    findList = document.createElement("div"); findList.className = "findlist";
+    glass.append(findList);
+    findLayout();
+  }
+  function findClear() {
+    findList?.remove(); findGround?.remove();
+    findGround = findList = null; findThings = []; findLater = []; findClock = 0; findSel = -1; findBusy = false;
+  }
+  function findMeasure() {
+    if (!findGround || !findThings.length) return;
+    findGround.querySelector(".fscene")?.remove();
+    findDraw();
+  }
+  function findStep(dt) {
+    findClock += dt;
+    const due = findLater.filter(l => l.at <= findClock);
+    if (due.length) { findLater = findLater.filter(l => l.at > findClock); due.forEach(l => l.fn()); }
+    if (findBusy || gameOver) return;
+    findWait += dt;
+    if (findWait >= findNextHint) {   // one wanted thing wiggles where it hides, and its picture in the strip
+      findNextHint += FIND_HINT_AGAIN;
+      const t = findThings.find(t => t.wanted && !t.found);
+      if (!t?.el) return;
+      t.el.classList.remove("hint"); void t.el.getBBox(); t.el.classList.add("hint");
+      const pic = findList.querySelector(`[data-key="${t.key}"]`);
+      pic?.classList.remove("hint"); void pic?.offsetWidth; pic?.classList.add("hint");
+    }
+  }
+  // A generous circle round each thing (a quarter bigger than the thing) so a near miss still counts; a tap on a
+  // flower, plate, stone or other decoration shows the usual mistake, a tap on grass, sky, a tree or water nothing.
+  // A wanted thing counts even under one that isn't, and two wanted ones in one tap are a double
+  function findTap(px, py) {
+    if (!running || paused || gameOver || findBusy) return;
+    const near = findThings.filter(t => t.el && Math.hypot(t.x - px, t.y - py) < t.z * .75);
+    const good = near.filter(t => t.wanted);
+    if (good.length) {
+      good.forEach(t => findPick(t));
+      if (good.length > 1) combo(px, py, good.length);
+      return;
+    }
+    if (near.length) { findPick(near.reduce((a, b) => Math.hypot(a.x - px, a.y - py) <= Math.hypot(b.x - px, b.y - py) ? a : b)); return; }
+    if (findDecos.some(o => Math.hypot(o.x - px, o.y - py) < o.r)) {
+      beeAlert(px, py - findUnit() * .08, "findNo");
+      miss.sayNow();
+    }
+  }
+  function findPick(t) {
+    if (!running || paused || gameOver || findBusy || t.found) return;
+    findWait = 0; findNextHint = FIND_HINT;
+    if (!t.wanted) {
+      t.el.classList.remove("no", "hint"); void t.el.getBBox(); t.el.classList.add("no");
+      beeAlert(t.x, t.y - t.z * .9, "findNo");
+      miss.sayNow();
+      return;
+    }
+    t.found = true;
+    const el = t.el;
+    el.classList.remove("hint", "sel"); el.classList.add("found");
+    setTimeout(() => el.remove(), 700);
+    t.el = null;
+    findList.querySelector(`[data-key="${t.key}"]`)?.classList.add("done");
+    sfx.caught(); burst(t.x, t.y, t.z * .5);
+    if (findThings.some(o => o.wanted && !o.found)) return;
+    findBusy = true;   // the whole strip found: a star, then the next round or level
+    findAfter(.5, () => { sfx.antHome(); caughtInLevel++; renderStars(true); });
+    if (caughtInLevel + 1 < LV().goal) { findAfter(1.3, () => findLayout(.4)); return; }
+    if (level >= FIND_LEVELS.length - 1) { findAfter(1.2, () => finish()); return; }
+    findAfter(1.5, () => { level++; caughtInLevel = 0; findLayout(1.8); levelUp(); });
+  }
+  // Keyboard: left and right walk over the things in reading order, Space or Enter picks
+  function findSelect(step) {
+    const order = findThings.filter(t => t.el && !t.found).sort((a, b) => a.x - b.x);
+    if (!order.length) return;
+    if (document.documentElement.dir === "rtl") order.reverse();
+    const cur = order.indexOf(findThings[findSel]);
+    const next = order[cur < 0 ? 0 : (cur + step + order.length) % order.length];
+    findSel = findThings.indexOf(next);
+    findThings.forEach(o => o.el?.classList.toggle("sel", o === next));
+  }
+
   // ================= Menu sections =================
   // Play, Think and Challenge. Phones show three doors, each opening its section; bigger screens show every section as a shelf
   const cats = $("cats"), menuCard = startScreen.querySelector(".card");
   const PEEKS = { fly: () => wingsAt("fly", .5), bee: () => wingsAt("bee", .5), butterfly: () => butterflySVG(BF_COLORS[1]), ant: () => ANT_SVG,
-    flower: () => gardenFlowerSVG(BF_COLORS[0], 0), food: () => FOODS[2], cup: () => CUP_SVG };
+    flower: () => gardenFlowerSVG(BF_COLORS[0], 0), food: () => FOODS[2], cup: () => CUP_SVG, ladybug: () => LADYBUG_SVG };
   cats.querySelectorAll("[data-peek]").forEach(e => { e.innerHTML = PEEKS[e.dataset.peek](); });
   cats.style.setProperty("--most", Math.max(...[...cats.querySelectorAll(".tiles")].map(t => t.children.length)));
   function openSection(k, keys = false) {
@@ -1450,7 +1641,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // Net follows the mouse; the system cursor hides only while it's shown
   let mouseIn = false, overUI = false, swooping = false, lastMouse = null, usingMouse = false;
   function syncCursor() {
-    const aim = running && !paused && usingMouse && mouseIn && !overUI && !(MODE === "ants" && antPick);
+    const aim = running && !paused && usingMouse && mouseIn && !overUI && !(MODE === "ants" && antPick) && MODE !== "find";
     glass.classList.toggle("aiming", aim);
     cursorNet.classList.toggle("away", !aim || swooping);
   }
@@ -1604,7 +1795,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   }
 
   function fill() {
-    if (gameOver || MODE === "butterflies" || MODE === "ants") return;
+    if (gameOver || MODE === "butterflies" || MODE === "ants" || MODE === "find") return;
     let want = LV().flies;
     if (MODE !== "bees" && level === LEVELS.length - 1) want = Math.min(want, LV().goal - caughtInLevel);
     const need = want - aliveCount();
@@ -1645,8 +1836,9 @@ import { moveMenu, resetMenu } from "./menu/motion";
   function levelUp() {
     lvNum.textContent = ar(level + 1);
     if (isCh()) { timeLeft += ALLOT[level]; shownTime = -1; renderTime(); }
-    const minis = Array.from({ length: LV().flies }, (_, i) =>
-      `<span class="mini">${MODE === "butterflies" ? butterflySVG((bfSet ? bfSet.all : BF_COLORS)[i % LV().colors]) : MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
+    const minis = MODE === "find" ? findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find next
+      Array.from({ length: LV().flies }, (_, i) =>
+        `<span class="mini">${MODE === "butterflies" ? butterflySVG((bfSet ? bfSet.all : BF_COLORS)[i % LV().colors]) : MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
     banner.innerHTML = `<div class="inner">
         <div class="b-title">${T("cheers")[level] || T("cheers")[1]}</div>
         <div class="b-flies">${minis}</div>
@@ -1722,8 +1914,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
   }
 
   function showEnd() {
-    const msg = endScreen.querySelector("[data-i18n='allCaught'], [data-i18n='allBf'], [data-i18n='allAnts']");
-    msg.dataset.i18n = MODE === "butterflies" ? "allBf" : MODE === "ants" ? "allAnts" : "allCaught"; msg.textContent = T(msg.dataset.i18n);
+    const msg = endScreen.querySelector("[data-i18n='allCaught'], [data-i18n='allBf'], [data-i18n='allAnts'], [data-i18n='allFound']");
+    msg.dataset.i18n = MODE === "butterflies" ? "allBf" : MODE === "ants" ? "allAnts" : MODE === "find" ? "allFound" : "allCaught"; msg.textContent = T(msg.dataset.i18n);
     fitCards(); endScreen.classList.add("show");
     confetti(endScreen);
     const ab = $("againBtn");
@@ -1743,7 +1935,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     gen++;
     flies.forEach(f => { if (f.voice) f.voice.stop(); });
     flies = []; pending = 0; beeFlowers = [];
-    flora.innerHTML = ""; bfClear(); antClear();
+    flora.innerHTML = ""; bfClear(); antClear(); findClear();
     level = 0; caughtInLevel = 0;
     gameOver = false; running = true; paused = false; resumeQueue = [];
     glass.classList.remove("paused"); $("pauseScreen").classList.remove("show");
@@ -1760,7 +1952,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     renderStats();
     measure();
     overUI = false; netToMouse(); syncCursor();   // show the net at the mouse right away
-    if (MODE === "butterflies") bfNewPart(); else if (MODE === "ants") antStart(); else fill();
+    if (MODE === "butterflies") bfNewPart(); else if (MODE === "ants") antStart(); else if (MODE === "find") findStart(); else fill();
   }
 
   // ================= Input =================
@@ -1776,6 +1968,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   });
   // A tap or click on the play area, or Space with the keyboard net (mouse: the net is on screen and swoops from it)
   function playTap(px, py, mouse) {
+    if (MODE === "find") { findTap(px, py); return; }
     if (MODE === "ants") {
       if (antPick) return;
       const at = antTap(px, py);
@@ -1911,6 +2104,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   $("bfPickBtn").addEventListener("click", () => { bfPick = true; startGame("butterflies"); });
   $("antBtn").addEventListener("click", () => { antPick = false; startGame("ants"); });
   $("antPickBtn").addEventListener("click", () => { antPick = true; startGame("ants"); });
+  $("findBtn").addEventListener("click", () => startGame("find"));
   $("chAgain").addEventListener("click", () => startGame("challenge"));
   // ================= What's new =================
   // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
@@ -2123,7 +2317,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     $("pauseScreen").classList.remove("show");
     gen++; pending = 0;
     flies.forEach(f => { if (f.voice) f.voice.stop(); });
-    flies = []; beeFlowers = []; flora.innerHTML = ""; bfClear(); antClear();
+    flies = []; beeFlowers = []; flora.innerHTML = ""; bfClear(); antClear(); findClear();
     running = false; gameOver = true;
     document.body.classList.remove("playing");
     syncCursor(); goStart();
@@ -2178,6 +2372,15 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (e.ctrlKey || e.metaKey || e.altKey || !playingNow()) return;
     const k = keyName(e), act = k === " " || k === "Enter";
     if (act && document.activeElement?.closest?.("button, a")) return;   // a focused button keeps its own Space and Enter
+    if (MODE === "find") {
+      if (KEY_DIR[k]) { e.preventDefault(); findSelect(KEY_DIR[k][0] + KEY_DIR[k][1] < 0 ? -1 : 1); }
+      else if (act) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (findThings[findSel]) findPick(findThings[findSel]); else findSelect(1);
+      }
+      return;
+    }
     if (MODE === "ants" && antPick) {
       if (!antBar) return;
       const n = antBar.children.length;
@@ -2216,6 +2419,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     endScreen.classList.remove("show");
     $("chEnd").classList.remove("show");
     $("againBtn").classList.remove("auto");
+    if (MODE === "find") findClear();   // the picture would stay behind the menu
     MODE = "kids"; document.body.classList.remove("challenge"); document.body.dataset.mode = MODE; syncNetArt();
     level = 0; caughtInLevel = 0; lvNum.textContent = ar(1); renderStars(false);
     startScreen.classList.add("show");
@@ -2373,7 +2577,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     for (const f of flies) if (!f.top) drawFlier(x, f, S * f.sc, sha, d);
     for (const f of flies) if (f.top) drawFlier(x, f, S * f.sc, sha, d);   // a caught fly stays in front
   }
-  if (dev) window.__fc = { flies: () => flies, bugs: () => bugs, ants: () => ants, foods: () => foods, glass, stage };
+  if (dev) window.__fc = { flies: () => flies, bugs: () => bugs, ants: () => ants, foods: () => foods, find: () => findThings, decos: () => findDecos, glass, stage };
   let last = 0, lastLight = 0;
   const FLY_BUZZ = .024;   // single fly volume
   const BEE_BUZZ = .0113;   // tuned 25% clearer than one fly
@@ -2414,6 +2618,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (!paused && !document.hidden && flies.length) step(dt);
     if (!paused && !document.hidden && (bugs.length || bfFlowers.length)) bfStep(dt);
     if (!paused && !document.hidden && MODE === "ants" && (running || ants.length)) antStep(dt);
+    if (!paused && !document.hidden && MODE === "find" && running) findStep(dt);
     if (!paused && !document.hidden) {
       cloudDt += dt;
       if (!menu || menuTick) { moveClouds(cloudDt); cloudDt = 0; }
@@ -2514,6 +2719,17 @@ import { moveMenu, resetMenu } from "./menu/motion";
       const tile = menuCard.querySelector(".tile")?.offsetWidth ?? 0;   // shelves only while a tile's name still fits on it
       if (roomy && (tile < 112 || menuCard.classList.contains("fit3") || menuCard.classList.contains("scrolls"))) { menuKind(false); fitCard(f); }
     }
+  }
+  function fitCard(f) {
+    const card = f.card;
+    card.classList.remove("scrolls", "fit1", "fit2", "fit3", "fit4");
+    let n = 0;
+    while (n < FIT_STEPS && overflows(card)) card.classList.add("fit" + ++n);
+    const scroll = overflows(card);
+    card.classList.toggle("scrolls", scroll);
+    if (!scroll || !card.parentElement.classList.contains("show")) card.scrollTop = 0;   // hidden cards open at the top
+    if (scroll && !f.bar) f.bar = kidScrollbar(card);
+    if (f.bar) f.bar.show(scroll);
   }
 
   // Layout modes are classes so each switch can run as a view transition that glides elements into place
