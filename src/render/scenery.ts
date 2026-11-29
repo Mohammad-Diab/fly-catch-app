@@ -28,7 +28,7 @@ function bakeGround(glass: HTMLElement, ground: HTMLCanvasElement, k: number) {
   out.drawImage(blurred(flat, BLUR * k), 0, 0);
 }
 
-// Capsule plus two puffs, each filled on its own like the CSS shapes were, so see-through night clouds look the same
+// Capsule plus two puffs filled as one shape, so a see-through night cloud shows no overlapping circles
 function bakeCloud(cloud: HTMLElement, color: string, k: number) {
   const w = cloud.offsetWidth, h = cloud.offsetHeight, d1 = .48 * w, d2 = .36 * w;
   const top = Math.min(0, .7 * h - d1, .76 * h - d2), pad = Math.ceil(BLUR * 3);
@@ -40,12 +40,12 @@ function bakeCloud(cloud: HTMLElement, color: string, k: number) {
   x.scale(k, k);
   x.translate(pad, pad - top);
   x.fillStyle = color;
-  const disc = (cx: number, cy: number, r: number) => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); };
+  const disc = (cx: number, cy: number, r: number) => { x.moveTo(cx + r, cy); x.arc(cx, cy, r, 0, Math.PI * 2); };
   x.beginPath();
   if (x.roundRect) x.roundRect(0, 0, w, h, h / 2); else x.rect(0, 0, w, h);
-  x.fill();
   disc(.14 * w + d1 / 2, .7 * h - d1 / 2, d1 / 2);
   disc(w * .84 - d2 / 2, .76 * h - d2 / 2, d2 / 2);
+  x.fill();
   c.width = flat.width; c.height = flat.height;
   ctx2d(c).drawImage(blurred(flat, BLUR * k), 0, 0);
 }
