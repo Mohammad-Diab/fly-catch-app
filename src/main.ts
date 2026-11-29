@@ -1,6 +1,6 @@
 // @ts-nocheck   (legacy code, typed piece by piece as it moves into its own modules)
 import { BEE_SVG, FLY_SVG, PETALS, flowerSVG } from "./flies/art";
-import { drawBeeFlower, drawFlier, flowerGone, wantFliers, wantFlowers } from "./flies/look";
+import { drawBeeFlower, drawFlier, flowerGone, wantFliers, wantFlowers, wingsAt } from "./flies/look";
 import { BF_COLORS, addPageDefs, butterflySVG, gardenFlowerSVG } from "./butterflies/art";
 import { ANT_SVG, FOODS, HILL_SVG, PEEK_SVG } from "./ants/art";
 import { drawAnt, drawFood, wantAnts, wantFoods } from "./ants/look";
@@ -159,7 +159,12 @@ import { moveMenu, resetMenu } from "./menu/motion";
     <path transform="translate(25 11) scale(.58)" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="#FFF3B0"/>
     <rect x="20" y="44" width="24" height="6" rx="2" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5"/>
     <rect x="16" y="50" width="32" height="8" rx="2.5" fill="#8B5A3C"/></svg>`;
-  const ICONS = { fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG, muted: MUTED_SVG, play: PLAY_SVG, cup: CUP_SVG };
+  const LINE = `fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+  const HAND_ICO = `<svg viewBox="0 0 24 24" ${LINE}><path d="M9 12V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.9L9 15.5"/></svg>`;
+  const BULB_ICO = `<svg viewBox="0 0 24 24" ${LINE}><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></svg>`;
+  const TIMER_ICO = `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="14" r="7"/><path d="M12 14v-3.5M10 3h4M18.5 7.5l1.5-1.5"/></svg>`;
+  const BACK_ICO = `<svg viewBox="0 0 24 24" ${LINE} stroke-width="2.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>`;
+  const ICONS = { hand: HAND_ICO, bulb: BULB_ICO, timer: TIMER_ICO, back: BACK_ICO, fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG, muted: MUTED_SVG, play: PLAY_SVG, cup: CUP_SVG };
   document.querySelectorAll("[data-ico]").forEach(e => { if (ICONS[e.dataset.ico]) e.innerHTML = ICONS[e.dataset.ico]; });
 
   const rand  = (a, b) => a + Math.random() * (b - a);
@@ -1058,6 +1063,41 @@ import { moveMenu, resetMenu } from "./menu/motion";
   addIcon($("bfBtn").querySelector(".ico"), butterflyLook(BF_COLORS[1]), icoShadow);
   addIcon($("antBtn").querySelector(".ico"), antLook, icoShadow);
 
+  // ================= Menu sections =================
+  // Play, Think and Challenge. Phones show three doors, each opening its section; bigger screens show every section as a shelf
+  const cats = $("cats"), menuCard = startScreen.querySelector(".card");
+  const PEEKS = { fly: () => wingsAt("fly", .5), bee: () => wingsAt("bee", .5), butterfly: () => butterflySVG(BF_COLORS[1]), ant: () => ANT_SVG,
+    flower: () => gardenFlowerSVG(BF_COLORS[0], 0), food: () => FOODS[2], cup: () => CUP_SVG };
+  cats.querySelectorAll("[data-peek]").forEach(e => { e.innerHTML = PEEKS[e.dataset.peek](); });
+  cats.style.setProperty("--most", Math.max(...[...cats.querySelectorAll(".tiles")].map(t => t.children.length)));
+  function openSection(k, keys = false) {
+    const was = cats.dataset.open;
+    if (k) cats.dataset.open = k; else delete cats.dataset.open;
+    cats.querySelectorAll(".cat").forEach(c => c.classList.toggle("open", c.dataset.cat === k));
+    menuCard.classList.toggle("in-room", !!k);
+    measure();
+    if (!keys) return;
+    const to = k ? cats.querySelector(`.cat.open .tile`) : cats.querySelector(`.door[data-cat="${was}"]`);
+    to?.focus({ preventScroll: true });
+  }
+  cats.addEventListener("click", e => {
+    const door = e.target.closest(".door"), back = e.target.closest(".room-back");
+    if (!door && !back) return;
+    sfx.init(); sfx.uiOn();
+    openSection(door ? door.dataset.cat : "", e.detail === 0);
+  });
+  addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !startScreen.classList.contains("show") || !cats.dataset.open || !menuCard.classList.contains("doors")) return;
+    e.stopImmediatePropagation();
+    openSection("", true);
+  }, true);
+  // Shelves need room to show everything without scrolling; without it, or on a phone, the doors
+  function menuKind(shelves) {
+    menuCard.classList.toggle("shelves", shelves);
+    menuCard.classList.toggle("doors", !shelves);
+    menuCard.classList.toggle("side", shelves && innerWidth > innerHeight * 1.15);   // shelves beside the title on wide screens
+  }
+
   let ants = [], foods = [], A = 90, antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null, antWas = null;
   let antIdle = 0, antPeeked = false, antPeekEls = null, antWish = -1, antBar = null, antSel = -1, antQueue = [], antClock = 0, antNextOut = 0;
   const antScale = y => .82 + .28 * clamp((y - antG.top) / Math.max(1, antG.bot - antG.top), 0, 1);
@@ -1856,7 +1896,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   }
 
   $("startBtn").addEventListener("click", () => startGame("kids"));
-  holdButton($("challengeBtn"), () => startGame("challenge"));
+  $("challengeBtn").addEventListener("click", () => startGame("challenge"));
   // Tapping the menu fly catches it and starts the kids game, the most natural thing a toddler will try
   $("heroFly").addEventListener("click", () => {
     const hero = $("heroFly");
@@ -2468,15 +2508,11 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const fitters = [...document.querySelectorAll(".overlay > .card")].map(card => ({ card, bar: null }));
   function fitCards() {
     for (const f of fitters) {
-      const card = f.card;
-      card.classList.remove("scrolls", "fit1", "fit2", "fit3", "fit4");
-      let n = 0;
-      while (n < FIT_STEPS && overflows(card)) card.classList.add("fit" + ++n);
-      const scroll = overflows(card);
-      card.classList.toggle("scrolls", scroll);
-      if (!scroll || !card.parentElement.classList.contains("show")) card.scrollTop = 0;   // hidden cards open at the top
-      if (scroll && !f.bar) f.bar = kidScrollbar(card);
-      if (f.bar) f.bar.show(scroll);
+      if (f.card !== menuCard) { fitCard(f); continue; }
+      const roomy = Math.min(innerWidth, innerHeight) >= 600;
+      menuKind(roomy); fitCard(f);
+      const tile = menuCard.querySelector(".tile")?.offsetWidth ?? 0;   // shelves only while a tile's name still fits on it
+      if (roomy && (tile < 112 || menuCard.classList.contains("fit3") || menuCard.classList.contains("scrolls"))) { menuKind(false); fitCard(f); }
     }
   }
 
