@@ -1331,15 +1331,14 @@ import { moveMenu, resetMenu } from "./menu/motion";
     antIdle = 0; antPeeked = false;
     antMeasure();
     const gTop = antG.top - A * .55, gH = H * 1.04 - gTop;
-    for (let n = 0, tries = 0; n < 14 && tries < 200; tries++) {
-      const x = rand(W * .04, W * .96), y = rand(antG.top - A * .15, H - A * .15);
-      if (Math.abs(x - antHill.x) < antHill.w * .62 && y < antHill.y + antHill.h * .7) continue;
+    const hill = Array.from({ length: 5 }, (_, i) => ({ x: antHill.x + (i - 2) * antHill.w * .25, y: antHill.y + antHill.h * .3 }));   // keeps grass off the hill
+    spread(12, { x0: W * .04, x1: W * .96, y0: antG.top - A * .15, y1: H - A * .15 }, Math.max(A * 1.1, Math.min(W, H) * .16), hill).forEach(({ x, y }, n) => {
       const t = document.createElement("i");
       t.className = n % 5 === 4 ? "tuft bloom" : "tuft";
       t.style.left = (x + W * .1) / (W * 1.2) * 100 + "%"; t.style.top = (y - gTop) / gH * 100 + "%";
       t.style.setProperty("--k", rand(.75, 1.3).toFixed(2));
-      antGroundEl.appendChild(t); n++;
-    }
+      antGroundEl.appendChild(t);
+    });
     if (antPick) { antNextOut = .4; antBarSync(); }
   }
   function antClear() {
