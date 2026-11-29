@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-beta.11 · 2026-11-29
+
+- New main menu in three sections: Play, Think and Challenge; phones show three doors that each open their section, bigger screens show every section at once
+- New mode, Search: five garden pictures with things hidden in them; the strip at the top shows what to find, three rounds per level, and the level banner shows what comes next
+- Search: a tap on a wanted thing counts even under another one, two at once is a double; tapping a flower, plate or stone that isn't wanted shows "Not that one!"
+- What does the ant want?: grass tufts spread evenly over the ground
+- Fly wings stay clear in dark mode
+- Night clouds no longer show overlapping circles
 ## 2.0.0-beta.10 · 2026-11-28
 
 - What does the ant want?: ants stand toward the reading side, wishes float above the head, every group in level 3 has 2 ants
