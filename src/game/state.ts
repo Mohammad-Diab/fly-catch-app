@@ -1,3 +1,4 @@
+import type { Ant, Food } from "../ants/game";
 import type { BfSet, Bug, GardenFlower } from "../butterflies/game";
 import type { Fly } from "../flies/game";
 import type { BeeFlower } from "../flies/look";
@@ -20,6 +21,8 @@ export const G = {
   flies: [] as Fly[], beeFlowers: [] as BeeFlower[], lastKind: "fly" as Fly["kind"],
   // Butterfly garden: butterflies on screen, every garden flower on screen (wilting ones too), the flowers still in play, this part's colours
   bugs: [] as Bug[], garden: [] as GardenFlower[], bfFlowers: [] as GardenFlower[], bfSet: null as BfSet | null,
+  // Feed the ants and What does the ant want: ants on the ground, food on the ground or carried
+  ants: [] as Ant[], foods: [] as Food[],
   // The mouse (or the keyboard net): the cursor net shows while aiming at the play area
   usingMouse: false, mouseIn: false, overUI: false, swooping: false, lastMouse: null as { x: number; y: number } | null,
 };
