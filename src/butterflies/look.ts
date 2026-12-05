@@ -106,8 +106,8 @@ const flowerSets = new PicCache<FlowerSet>();
 let flowerPx = 0, flowerDpr = 1;
 
 async function makeFlower(k: BfColor, px: number, dpr: number, glow: number) {
-  const h = Math.round(px * 140 / 120), pad = Math.ceil(20 * dpr);
-  const img = await svgImage(standalone(gardenFlowerSVG(k, glow), k), px, h);
+  const h = Math.round(px * 148 / 120), pad = Math.ceil(20 * dpr);   // 8 more on top: the glow disc reaches above the picture's box
+  const img = await svgImage(standalone(gardenFlowerSVG(k, glow), k).replace('viewBox="0 0 120 140"', 'viewBox="0 -8 120 148"'), px, h);
   return toPic(withShadow(padded(img, px, h, pad), 0, 8 * dpr, 6 * dpr, "rgba(0,0,0,.16)"));
 }
 // Index 0 has no glow; 1..GLOWS step through the pulse

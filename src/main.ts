@@ -656,8 +656,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // goal: flowers per level, a multiple of flowers
   const BF_EASY = [
     { pool: 3, colors: 1, flowers: 1, flies: 2, speed: 44, per: 2, goal: 3 },
-    { pool: 3, colors: 2, flowers: 2, flies: 3, speed: 48, per: 2, goal: 6 },
-    { pool: 3, colors: 1, flowers: 1, flies: 3, speed: 54, per: 3, goal: 4 },
+    { pool: 3, colors: 1, flowers: 1, flies: 3, speed: 48, per: 3, goal: 4 },   // one flower that takes three
+    { pool: 3, colors: 2, flowers: 2, flies: 3, speed: 54, per: 2, goal: 6 },   // then two flowers
     { pool: 4, colors: 2, flowers: 2, flies: 3, speed: 58, per: 3, goal: 6 },
     { pool: 4, colors: 2, flowers: 2, flies: 4, speed: 64, per: 3, goal: 6 },
   ];
