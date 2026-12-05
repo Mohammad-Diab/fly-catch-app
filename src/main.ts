@@ -168,6 +168,17 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const BACK_ICO = `<svg viewBox="0 0 24 24" ${LINE} stroke-width="2.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>`;
   const ICONS = { hand: HAND_ICO, bulb: BULB_ICO, timer: TIMER_ICO, back: BACK_ICO, fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG, muted: MUTED_SVG, play: PLAY_SVG, cup: CUP_SVG };
   document.querySelectorAll("[data-ico]").forEach(e => { if (ICONS[e.dataset.ico]) e.innerHTML = ICONS[e.dataset.ico]; });
+  // Day, night, or as the device is set (auto); kept on this device
+  const THEME_ICO = {
+    auto: `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>`,
+    light: `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>`,
+    dark: `<svg viewBox="0 0 24 24" ${LINE}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>`,
+  };
+  const THEMES = ["auto", "light", "dark"];
+  let theme = "auto";
+  try { const t = localStorage.getItem("flyCatch.theme"); if (THEMES.includes(t)) theme = t; } catch (e) {}
+  const setTheme = () => { if (theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; };
+  setTheme();
 
   const rand  = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -2508,8 +2519,17 @@ import { moveMenu, resetMenu } from "./menu/motion";
     $("langBtn").hidden = !next || next === LANG;
     if (next) { $("langBtn").textContent = STR[next].langName; $("langBtn").setAttribute("lang", next); }
     lvNum.textContent = ar(level + 1);
-    renderMute(); renderStats(); measure();
+    renderTheme(); renderMute(); renderStats(); measure();
   }
+  function renderTheme() {
+    $("themeBtn").innerHTML = `<i class="cico">${THEME_ICO[theme]}</i><span>${T({ auto: "themeAuto", light: "themeLight", dark: "themeDark" }[theme])}</span>`;
+  }
+  holdButton($("themeBtn"), () => {
+    const sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light", other = sys === "dark" ? "light" : "dark";
+    theme = theme === "auto" ? other : theme === other ? sys : "auto";   // the first press always changes what you see
+    try { localStorage.setItem("flyCatch.theme", theme); } catch (e) {}
+    setTheme(); renderTheme();
+  });
   holdButton($("langBtn"), () => {
     LANG = nextLang();
     try { localStorage.setItem("flyCatch.lang", LANG); } catch (e) {}

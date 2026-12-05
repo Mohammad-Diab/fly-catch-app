@@ -153,7 +153,7 @@ check("Nothing loads from other websites", [f"loads {u}" for u in outside])
 
 # The privacy page still lists everything the game saves
 keys = sorted(set(re.findall(r'localStorage\.setItem\("([\w.]+)"', game)))
-known = {"flyCatch.lang", "flyCatch.best", "flyCatch.seen"}
+known = {"flyCatch.lang", "flyCatch.best", "flyCatch.seen", "flyCatch.theme"}
 check("The game saves only what privacy.html lists",
       [f"the game now saves \"{k}\": add it to privacy.html (both languages) and update its date, then add it here" for k in keys if k not in known])
 

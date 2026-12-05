@@ -451,6 +451,7 @@ body[data-mode="ants"]{--sky-top:#9FD4F2;--sky-bot:#FFF1D2;--hill-far:#B9D98A;--
 .card-actions{grid-area:actions;justify-self:center;width:100%;container-type:inline-size;
   display:flex;flex-direction:column;align-items:stretch;gap:clamp(10px,2.4vmin,16px)}
 .card-top{grid-area:top;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:2em}
+#themeBtn{margin-inline-end:auto}   /* beside the language, What's new stays at the other end */
 .card-foot{grid-area:foot;display:flex;flex-direction:column;align-items:center;gap:6px}
 .card::-webkit-scrollbar{display:none}
 .card.scrolls{overflow-y:auto;padding-inline:10px 52px}   /* room for the kid scrollbar */

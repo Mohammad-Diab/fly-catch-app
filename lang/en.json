@@ -71,6 +71,9 @@
   "bonus": "Time bonus",
 
   "newsBtn": "What's new",
+  "themeAuto": "Auto",
+  "themeLight": "Light",
+  "themeDark": "Dark",
   "newsTitle": "What's new",
   "play": "Play",
   "newsOlder": "Earlier",
