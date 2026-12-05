@@ -37,7 +37,7 @@ import { initNews } from "./ui/news";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 113;
+  const BUILD = 114;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -1087,6 +1087,7 @@ import { initNews } from "./ui/news";
     const bestEl = $("chBest");
     bestEl.textContent = isNew ? (best ? T("newRecord") : T("firstRecord")) : T("best", { n: num(best) });
     bestEl.classList.toggle("new", isNew);
+    bestEl.hidden = !isNew && !best;   // no record yet and nothing scored: no "Best: 0"
     $("chAcc").textContent = T("pct", { n: num(G.swings ? G.goodSwings / G.swings * 100 : 0) });
     $("chStreak").textContent = num(G.bestStreak);
     $("chLevel").textContent = num(G.level + 1);
