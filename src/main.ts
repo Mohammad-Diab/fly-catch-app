@@ -12,73 +12,24 @@ import { Stage } from "./render/stage";
 import { lowerQuality } from "./render/sprites";
 import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from "./menu/icons";
 import { moveMenu, resetMenu } from "./menu/motion";
+import { STR, T, chooseLang, firstLang, loadLangs, nextLang } from "./game/lang";
+import { miss } from "./game/miss";
+import { sfx } from "./game/sound";
+import { G } from "./game/state";
+import { BFNET_SVG, DOWNLOAD_SVG, GIFT_SVG, HAND_SVG, ICON_SPK, NET_SVG, REFRESH_SVG, STAR_SVG, TROPHY_SVG } from "./game/svg";
+import { $, angDiff, ar, clamp, lerpDeg, num, pick, rand, shuffle } from "./game/utils";
+import { initInstall } from "./ui/install";
+import { initNews } from "./ui/news";
 (() => {
   // Bump on every release and keep in sync with VERSION in sw.js, or installed apps stay on the old one
   const VERSION = "2.0.0-beta.12";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 110;
+  const BUILD = 111;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
-
-  // ================= Graphics =================
-
-
-  const NET_SVG = `
-<svg viewBox="0 0 200 200" aria-hidden="true">
-  <line x1="124" y1="124" x2="190" y2="190" stroke="#8A5A3B" stroke-width="11" stroke-linecap="round"/>
-  <line x1="164" y1="164" x2="190" y2="190" stroke="#5F3B24" stroke-width="13" stroke-linecap="round"/>
-  <circle cx="80" cy="80" r="62" fill="rgba(255,255,255,.14)"/>
-  <rect x="0" y="0" width="160" height="160" fill="url(#mesh)" clip-path="url(#hoop)"/>
-  <circle cx="80" cy="80" r="62" fill="none" stroke="#FF7A3D" stroke-width="8"/>
-  <circle cx="80" cy="80" r="62" fill="none" stroke="#FFB07A" stroke-width="2.5" stroke-dasharray="6 10" opacity=".85"/>
-</svg>`;
-
-  // Butterfly mode uses a real butterfly net: thin hoop and a soft cloth bag, so it never reads as a fly swatter
-  const BFNET_SVG = `
-<svg viewBox="0 0 200 200" aria-hidden="true">
-  <line x1="111" y1="51" x2="188" y2="146" stroke="#C98A4B" stroke-width="7" stroke-linecap="round"/>
-  <line x1="162" y1="114" x2="188" y2="146" stroke="#9C6536" stroke-width="10" stroke-linecap="round"/>
-  <path d="M28.9 68.7C24 120 44 166 62 168 82 170 106 128 111.1 51.3A42 15 -12 0 1 28.9 68.7Z"
-        fill="rgba(255,255,255,.6)" stroke="rgba(255,255,255,.95)" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M44 77Q46 128 60 162M92 63Q88 124 66 164" fill="none" stroke="rgba(150,180,210,.5)" stroke-width="2" stroke-linecap="round"/>
-  <ellipse cx="70" cy="60" rx="42" ry="15" transform="rotate(-12 70 60)" fill="rgba(255,255,255,.22)" stroke="#5FA6DF" stroke-width="4.5"/>
-  <circle cx="111.1" cy="51.3" r="4.5" fill="#4F8FC4"/>
-</svg>`;
-
-  const HAND_SVG = `<svg viewBox="0 0 200 200" aria-hidden="true">
-<g stroke="#A8653F" stroke-width="5" fill="#FFD1A9" stroke-linejoin="round">
-  <g class="th"><rect x="44" y="40" width="24" height="46" rx="12" transform="rotate(30 56 44)"/></g>
-  <g class="f f1"><rect x="62" y="56" width="21" height="56" rx="10.5"/></g>
-  <g class="f f2"><rect x="82" y="58" width="21" height="62" rx="10.5"/></g>
-  <g class="f f3"><rect x="102" y="58" width="21" height="60" rx="10.5"/></g>
-  <g class="f f4"><rect x="122" y="56" width="19" height="50" rx="9.5"/></g>
-  <rect x="58" y="26" width="86" height="54" rx="26"/></g>
-<circle cx="78" cy="52" r="6" fill="#FF8FA3" opacity=".5"/><circle cx="124" cy="52" r="6" fill="#FF8FA3" opacity=".5"/>
-<path d="M70 2H132L136 34Q101 46 66 34Z" fill="#4CB860" stroke="#2E7D3E" stroke-width="5" stroke-linejoin="round"/>
-<path d="M70 22Q101 32 132 22" fill="none" stroke="#FFD75E" stroke-width="7" stroke-linecap="round"/>
-</svg>`;
-
-  const DOWNLOAD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="M7 10l5 5 5-5"/><path d="M4.5 20h15"/></svg>`;
-
-  const REFRESH_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M19.5 4v5h-5"/></svg>`;
-  const TROPHY_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z" fill="currentColor" fill-opacity=".25"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.8 3.9M16 6h2.5a2.5 2.5 0 0 1-2.8 3.9"/><path d="M12 13v4M9 20.5h6M10 17h4"/></svg>`;
-
-  const GIFT_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true">
-  <g class="lid"><path d="M32 17C27 6 15 7 17 14C19 20 28 19 32 17Z" fill="#FF6B8A" stroke="#C93C5E" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M32 17C37 6 49 7 47 14C45 20 36 19 32 17Z" fill="#FF6B8A" stroke="#C93C5E" stroke-width="2" stroke-linejoin="round"/>
-    <rect x="7" y="17" width="50" height="12" rx="3" fill="#FFC93C" stroke="#D9921B" stroke-width="2"/><rect x="28" y="17" width="8" height="12" fill="#FF6B8A"/></g>
-  <rect x="11" y="29" width="42" height="28" rx="3" fill="#FFD54A" stroke="#D9921B" stroke-width="2"/><rect x="28" y="29" width="8" height="28" fill="#FF6B8A"/>
-</svg>`;
-
-  const STAR_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z"/></svg>`;
-
-  const ICON_SPK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>
-    <g class="waves"><path d="M16.5 8.5a5 5 0 010 7"/><path d="M19 6a8.5 8.5 0 010 12"/></g>
-    <g class="cross"><path d="M17 9l5 6"/><path d="M22 9l-5 6"/></g></svg>`;
 
   // ================= Levels =================
   // Kids and bees modes, each level one even step harder; speed in px/s, rest = rests per second, restDur = rest length range (s)
@@ -98,28 +49,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
     { flies: 5, goal: 20, speed: 230, rest: .24, restDur: [.6, 1.6] },
   ];
   // ================= Languages =================
-  // To add a language: create lang/<code>.json, then list the code here and in sw.js
-  const LANGUAGES = ["ar", "en"];
-  const DEFAULT_LANG = LANGUAGES[0];
-  const STR = {};
-  // Saved choice, then first supported browser language, then the default
-  let LANG = (() => {
-    try { const saved = localStorage.getItem("flyCatch.lang"); if (LANGUAGES.includes(saved)) return saved; } catch (e) {}
-    for (const l of (navigator.languages || [navigator.language || ""])) {
-      const c = String(l).toLowerCase().slice(0, 2);
-      if (LANGUAGES.includes(c)) return c;
-    }
-    return DEFAULT_LANG;
-  })();
-  const langReady = Promise.all(LANGUAGES.map(c =>
-    fetch(`lang/${c}.json`).then(r => r.json()).then(s => { STR[c] = s; }).catch(() => {})));
-  // Missing keys fall back to the default language; {name} placeholders are filled from vars
-  const T = (k, vars) => {
-    const s = (STR[LANG] || {})[k] ?? (STR[DEFAULT_LANG] || {})[k] ?? "";
-    return typeof s === "string" && vars ? s.replace(/\{(\w+)\}/g, (m, v) => vars[v] ?? m) : s;
-  };
-  const loadedLangs = () => LANGUAGES.filter(c => STR[c]);
-  const nextLang = () => { const l = loadedLangs(); return l[(l.indexOf(LANG) + 1) % l.length]; };
+  G.lang = firstLang();
+  const langReady = loadLangs();
 
   // ================= Challenge mode =================
   // Tuned by simulating pro, average and beginner players on laptop and phone
@@ -140,10 +71,8 @@ import { moveMenu, resetMenu } from "./menu/motion";
   let MODE = "kids", bfPick = false, antPick = false;
   const isCh = () => MODE === "challenge";
   const LV = () => (isCh() ? CH_LEVELS : MODE === "butterflies" ? (bfPick ? BF_LEVELS : BF_EASY) : MODE === "ants" ? antLevels() : MODE === "find" ? FIND_LEVELS : LEVELS)[level];
-  const num = n => Math.round(n).toLocaleString("en-US");   // same Western digits in both languages
 
   // ================= Elements =================
-  const $ = id => document.getElementById(id);
   const glass = $("glass"), layer = $("layer"), fx = $("fx"), hud = $("hud");
   const starsEl = $("stars"), lvNum = $("lvNum"), banner = $("banner");
   const startScreen = $("startScreen"), endScreen = $("endScreen");
@@ -180,11 +109,6 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const setTheme = () => { if (theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; };
   setTheme();
 
-  const rand  = (a, b) => a + Math.random() * (b - a);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const ar    = n => String(n);   // legacy name; Western digits in both languages
-  const angDiff = (a, b) => ((a - b + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-  const lerpDeg = (a, b, t) => a + (((b - a + 540) % 360) - 180) * t;
 
   // ================= Measurements =================
   let W = 0, H = 0, MIN = 0, S = 70, NET_R = 60, TOP_PAD = 80;
@@ -215,198 +139,6 @@ import { moveMenu, resetMenu } from "./menu/motion";
   function bounds(h = S * 0.5) {
     return { minX: h + 6, maxX: W - h - 6, minY: TOP_PAD + h * 0.4, maxY: H - h - 6 };
   }
-
-  // ================= Sound =================
-  let muted = false;
-  const sfx = (() => {
-    let ctx = null, master = null, noiseBuf = null;
-
-    function init() {
-      if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = muted ? 0 : 1;
-      master.connect(ctx.destination);
-
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    }
-
-    function tone(f, dur, type, vol, when, to) {
-      if (!ctx) return;
-      const t = ctx.currentTime + (when || 0);
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = type; o.frequency.setValueAtTime(f, t);
-      if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
-      g.gain.setValueAtTime(.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + .012);
-      g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + .03);
-    }
-    function noise(dur, f1, f2, vol, when) {
-      if (!ctx) return;
-      const t = ctx.currentTime + (when || 0);
-      const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.4;
-      bp.frequency.setValueAtTime(f1, t); bp.frequency.exponentialRampToValueAtTime(f2, t + dur);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + dur * .25);
-      g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-      s.connect(bp); bp.connect(g); g.connect(master); s.start(t); s.stop(t + dur + .03);
-    }
-    function boing() {
-      if (!ctx) return;
-      const t = ctx.currentTime;
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      const l = ctx.createOscillator(), lg = ctx.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(330, t); o.frequency.exponentialRampToValueAtTime(160, t + .34);
-      l.frequency.value = 22;
-      lg.gain.setValueAtTime(42, t); lg.gain.exponentialRampToValueAtTime(1, t + .34);
-      l.connect(lg); lg.connect(o.frequency);
-      g.gain.setValueAtTime(.0001, t);
-      g.gain.exponentialRampToValueAtTime(.2, t + .01);
-      g.gain.exponentialRampToValueAtTime(.0001, t + .36);
-      o.connect(g); g.connect(master);
-      o.start(t); l.start(t); o.stop(t + .38); l.stop(t + .38);
-    }
-
-    return {
-      init,
-      ctx() { return ctx; },
-      play(b, vol) {
-        if (!ctx) return null;
-        const s = ctx.createBufferSource(); s.buffer = b;
-        const g = ctx.createGain(); g.gain.value = vol;
-        s.connect(g); g.connect(master); s.start();
-        return s;
-      },
-      setMuted(m) { if (master) master.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, .03); },
-      // Stereo sound per insect: thin rasp for flies, deeper softer hum for bees, a soft airy wing flutter for butterflies
-      voice(kind) {
-        if (!ctx) return null;
-        const nodes = [], out = ctx.createGain(); out.gain.value = 0;
-        const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-        const osc = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; nodes.push(o); return o; };
-        const trem = ctx.createGain(); trem.gain.value = 1;
-        let beat = null;
-        if (kind === "butterfly") {   // a soft puff of air with each wing beat, mostly in the range laptop and phone speakers can play
-          const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true; n.loopStart = Math.random() * .5; nodes.push(n);
-          const filter = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
-          const layer = (g, ...chain) => { const v = ctx.createGain(); v.gain.value = g; chain.reduce((a, b) => (a.connect(b), b), n).connect(v); v.connect(trem); };
-          layer(1, filter("bandpass", 1000 + Math.random() * 120, .9));   // the main puff
-          layer(.35, filter("bandpass", 2400, 1.4));   // a little air on top
-          layer(.3, filter("bandpass", 300 + Math.random() * 80, 1.3), filter("lowpass", 520, .5));   // body, for headphones
-          trem.gain.value = .5;
-          beat = osc("sine", 2.9); const bg = ctx.createGain(); bg.gain.value = .5;   // wings flap about 3 times a second
-          beat.connect(bg); bg.connect(trem.gain);
-        } else if (kind === "bee") {
-          const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 850; lp.Q.value = .8;
-          const pk = ctx.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 300; pk.gain.value = 6;
-          const d = 1 + (Math.random() - .5) * .06;   // slight pitch variation per bee
-          const o1 = osc("square", 142 * d), o2 = osc("triangle", 284.5 * d);
-          const o2g = ctx.createGain(); o2g.gain.value = .5;
-          o1.connect(lp); o2.connect(o2g); o2g.connect(lp);
-          const w = osc("sine", 1.3), wg = ctx.createGain(); wg.gain.value = 7;
-          w.connect(wg); wg.connect(o1.frequency); wg.connect(o2.frequency);
-          const l = osc("sine", 5.5), lg = ctx.createGain(); lg.gain.value = .18;
-          l.connect(lg); lg.connect(trem.gain);
-          lp.connect(pk); pk.connect(trem);
-        } else {
-          const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 520; bp.Q.value = 1.1;
-          const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1500;
-          const d = 1 + (Math.random() - .5) * .14;   // slight pitch variation per fly
-          const a = osc("sawtooth", 187 * d), b = osc("sawtooth", 193.5 * d);
-          a.connect(bp); b.connect(bp);
-          const l = osc("sine", 11 * d), lg = ctx.createGain(); lg.gain.value = .35;
-          l.connect(lg); lg.connect(trem.gain);
-          const w = osc("sine", 2.3), wg = ctx.createGain(); wg.gain.value = 9;
-          w.connect(wg); wg.connect(a.frequency); wg.connect(b.frequency);
-          bp.connect(lp); lp.connect(trem);
-        }
-        trem.connect(out);
-        if (pan) { out.connect(pan); pan.connect(master); } else out.connect(master);
-        nodes.forEach(o => o.start());
-        return {
-          set(level, p, rate) {
-            const t = ctx.currentTime;
-            out.gain.setTargetAtTime(level, t, .08);
-            if (pan) pan.pan.setTargetAtTime(p, t, .05);
-            if (beat && rate) beat.frequency.setTargetAtTime(rate, t, .1);
-          },
-          stop() {
-            const t = ctx.currentTime;
-            out.gain.setTargetAtTime(0, t, .04);
-            nodes.forEach(o => { try { o.stop(t + .3); } catch (e) {} });
-            setTimeout(() => { try { out.disconnect(); if (pan) pan.disconnect(); } catch (e) {} }, 600);
-          },
-        };
-      },
-      suspend() { if (ctx && ctx.state === "running") ctx.suspend(); },
-      resume()  { if (ctx && ctx.state === "suspended") ctx.resume(); },
-      swoosh()  { noise(.2, 2600, 480, .22); },
-      caught()  {
-        noise(.04, 3200, 1600, .22);
-        boing();
-        tone(880, .14, "triangle", .2, .03);
-        tone(1318.5, .22, "triangle", .18, .11);
-      },
-      squeak()  { tone(1450, .5, "sine", .07, 0, 720); },
-      combo(n)  {
-        const notes = [659.25, 783.99, 987.77, 1174.66, 1318.5, 1567.98, 1975.5];
-        const k = Math.min(3 + n, notes.length);
-        for (let i = 0; i < k; i++) tone(notes[i], .17, "triangle", .17, .14 + i * .06);
-        tone(2637, .35, "sine", .07, .14 + k * .06);
-        tone(3136, .4, "sine", .05, .2 + k * .06);
-      },
-      bfCatch() { tone(784, .18, "triangle", .15); tone(1175, .26, "triangle", .13, .08); },
-      bfLand()  { tone(1568, .35, "sine", .06); tone(2093, .4, "sine", .04, .08); },
-      bfWrong() { tone(392, .3, "sine", .07, 0, 330); },
-      no()      {   // a friendly "nuh-uh": a short high note, then a lower one that sags
-        tone(523, .13, "triangle", .2, 0, 466); tone(523, .13, "square", .045, 0, 466);
-        tone(392, .28, "triangle", .2, .17, 330); tone(392, .28, "square", .045, .17, 330);
-      },
-      bfBloom() { tone(523, .22, "sine", .08, 0, 784); tone(784, .26, "sine", .06, .1, 1046); },
-      antDrop() { tone(620, .1, "sine", .07, 0, 360); noise(.06, 900, 500, .05); },
-      antMunch() { noise(.09, 2400, 1300, .09); tone(330, .06, "triangle", .05, .02); },
-      antHome() { tone(880, .12, "triangle", .12); tone(1175, .2, "triangle", .1, .09); },
-      antPeek() { tone(990, .09, "sine", .05, 0, 1320); },
-      antRumble() { tone(240, .45, "triangle", .08, 0, 160); tone(200, .4, "triangle", .07, .4, 140); },
-      bfDone()  { [659, 784, 988, 1319].forEach((f, i) => tone(f, .22, "triangle", .15, i * .09)); },
-      bloom()   { tone(660, .2, "sine", .07, 0, 990); tone(990, .24, "sine", .05, .09, 1320); },
-      uiOn()    { tone(660, .08, "triangle", .12, .06); tone(990, .12, "triangle", .12, .13); },
-      uiOff()   { tone(760, .08, "triangle", .11); tone(470, .12, "triangle", .11, .07); },
-      tick()    { tone(1760, .06, "square", .05); },
-      timeUp()  { tone(392, .3, "sawtooth", .1, 0, 262); tone(262, .65, "sawtooth", .1, .28, 170); },
-      newBest() { [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => tone(f, .32, "triangle", .18, .35 + i * .11)); },
-      aww()     { tone(392, .26, "triangle", .15, 0, 330); tone(330, .4, "triangle", .15, .24, 247); },
-      levelUp() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, .24, "triangle", .2, i * .1)); },
-      win()     {
-        [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5].forEach((f, i) =>
-          tone(f, i > 4 ? .5 : .22, "triangle", .2, i * .12));
-        [261.63, 329.63, 392].forEach((f, i) => tone(f, .9, "sine", .1, .6 + i * .02));
-      },
-    };
-  })();
-
-  // ================= Wrong-tap sound =================
-  // A short synthesized "nuh-uh" in every language; skips while the last one is still sounding, to avoid overlap
-  const miss = (() => {
-    let last = -Infinity;
-    return {
-      sayNow() {
-        if (muted) return;
-        const now = performance.now();
-        if (now - last < 600) return;
-        last = now;
-        sfx.no();
-      },
-      reset() { last = -Infinity; },
-    };
-  })();
 
   // ================= State =================
   let flies = [], level = 0, caughtInLevel = 0, running = false, gameOver = false;
@@ -681,7 +413,6 @@ import { moveMenu, resetMenu } from "./menu/motion";
   ];
   const BF_HINT_AFTER = 4;   // seconds without a match before the right butterflies glow
   const BF_AFTER_CATCH = 2;   // seconds after a catch before the next butterfly flies in
-  const pick = a => a[Math.floor(Math.random() * a.length)];
 
   let garden = [];   // every garden flower on screen, wilting ones too (bfFlowers holds only the ones still in play)
   let bugs = [], bfCarries = [], bfOnClear = null, bfSpawnT = 0, bfFlowers = [], bfPartN = 1, bfSet = null, bfSeen = [], bfHintT = 0, B = 80, F = 140;
@@ -1106,7 +837,6 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // What was asked least comes first, never what the last round asked; the ladybug comes twice as often as the rest
   const findDue = kind => (findAsked.get(kind) ?? 0) / (kind === "ladybug" ? 2 : 1) + Math.random() * .9 + (findLast.has(kind) ? 2 : 0);
   const findAfter = (sec, fn) => findLater.push({ at: findClock + sec, fn });   // game time, so it waits while paused
-  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // Up to n points in a box, each at least `gap` from the others and from `avoid`
   function spread(n, box, gap, avoid = []) {
     const out = [];
@@ -2186,191 +1916,10 @@ import { moveMenu, resetMenu } from "./menu/motion";
   $("findBtn").addEventListener("click", () => startGame("find"));
   $("chAgain").addEventListener("click", () => startGame("challenge"));
   // ================= What's new =================
-  // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
-  // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
-  // "2.0.0-beta.10" comes before "2.0.0"
-  const parts = v => { const [core, pre] = v.split("-"), n = core.split(".").map(Number);
-    return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.split(".")[1]) || 0 : Infinity]; };
-  const newer = (a, b) => { const x = parts(a), y = parts(b);
-    for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-    return false; };
-  const art = {
-    ant: `<div class="ant walk"><div class="flip">${ANT_SVG}</div></div>`,
-    fly: `<div class="flying">${FLY_SVG}</div>`,
-    bee: `<div class="flying">${BEE_SVG}</div>`,
-    bf: i => butterflySVG(BF_COLORS[i]),
-    gflower: i => gardenFlowerSVG(BF_COLORS[i]),
-    sun: `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#FFE27A" opacity=".55"/><circle cx="50" cy="50" r="34" fill="#FFD54A"/></svg>`,
-    cloud: `<svg viewBox="0 0 120 60" aria-hidden="true"><path d="M22 54C8 54 4 38 16 33C14 18 34 12 42 22C48 6 76 6 80 24C96 18 112 30 104 44C114 52 104 56 98 54Z" fill="#fff"/></svg>`,
-    pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><rect x="7.6" y="6.5" width="3" height="11" rx="1.2" fill="#5A4636"/><rect x="13.4" y="6.5" width="3" height="11" rx="1.2" fill="#5A4636"/></svg>`,
-    yes: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#4CBB5E"/><path d="M6.5 12.5l3.6 3.6 7.4-8" stroke="#fff" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    no: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#F0525E"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>`,
-    trophy: `<div class="ntrophy">${TROPHY_SVG}</div>`,
-    star: `<div class="nspark">${STAR_SVG}</div>`,
-    bubble: t => `<span class="nbub">${t}</span>`,
-    btn: (ico, cls) => `<span class="nbtn ${cls}">${ico}</span>`,
-  };
-  const NEWS = [
-    { v: "1.18.0", k: "news1180", bg: "soil", play: "ants", snd: () => { sfx.antMunch(); setTimeout(sfx.antHome, 380); },
-      art: [[HILL_SVG, 20, 60, 36], [art.ant, 46, 54, 22, "walk"], [FOODS[0], 68, 60, 11, "bob"]] },
-    { v: "1.17.0", k: "news1170", bg: "garden", play: "bfPick", snd: () => sfx.bfCatch(),
-      art: [[art.gflower(0), 36, 62, 22], [art.bf(0), 36, 24, 17, "hover"], [art.bf(1), 78, 34, 14, "away"]] },
-    { v: "1.16.0", k: "news1160", bg: "garden", snd: () => sfx.bfLand(),
-      art: [[art.gflower(2), 30, 62, 20], [art.gflower(3), 70, 62, 20], [art.bf(2), 30, 22, 14, "hover"], [art.bf(3), 70, 24, 14, "hover2"]] },
-    { v: "1.15.0", k: "news1150", bg: "garden", play: "butterflies", snd: () => sfx.bfBloom(),
-      art: [[art.gflower(1), 50, 62, 24], [art.bf(1), 50, 26, 17, "land"]] },
-    { v: "1.14.5", k: "news1145", bg: "meadow", snd: () => sfx.uiOn(),
-      art: [[art.btn(FLY_SVG, "green"), 40, 46, 50, "press"], [art.btn(BEE_SVG, "yellow round"), 82, 46, 18, "press2"]] },
-    { v: "1.13.0", k: "news1130", bg: "meadow", snd: () => sfx.uiOff(),
-      art: [[art.pause, 40, 46, 22, "pulse"], [FLY_SVG, 72, 54, 14]] },
-    { v: "1.12.0", k: "news1120", bg: "sky", snd: () => sfx.aww(),
-      art: [[art.sun, 50, 44, 26], [art.cloud, 50, 46, 34, "cloud"], ["", 50, 50, 100, "shade"]] },
-    { v: "1.11.0", k: "news1110", bg: "meadow", snd: () => sfx.uiOn(),
-      art: [[art.bubble("ع"), 34, 42, 20, "bob"], [art.bubble("A"), 66, 42, 20, "bob2"]] },
-    { v: "1.9.0", k: "news1090", bg: "meadow", snd: () => sfx.bloom(),
-      art: [[flowerSVG(PETALS[0]), 40, 66, 14], [flowerSVG(PETALS[1]), 70, 70, 11], [art.bee, 40, 30, 13, "visit"]] },
-    { v: "1.6.0", k: "news1060", bg: "meadow", play: "bees", snd: () => sfx.squeak(),
-      art: [[art.fly, 32, 32, 15, "buzz"], [art.yes, 32, 62, 9], [art.bee, 66, 32, 15, "buzz2"], [art.no, 66, 62, 9]] },
-    { v: "1.4.0", k: "news1040", bg: "meadow", snd: () => sfx.newBest(),
-      art: [[art.trophy, 50, 46, 22, "pulse"], [art.star, 26, 34, 9, "twinkle"], [art.star, 74, 30, 7, "twinkle2"]] },
-    { v: "1.3.0", k: "news1030", bg: "meadow", snd: () => sfx.combo(3),
-      art: [[NET_SVG, 50, 52, 34], [FLY_SVG, 43, 40, 9, "buzz"], [FLY_SVG, 54, 44, 9, "buzz2"], [art.star, 76, 30, 7, "twinkle"]] },
-    { v: "1.0.0", k: "news1000", bg: "meadow", play: "kids", snd: () => sfx.caught(),
-      art: [[art.fly, 38, 44, 15, "buzz"], [NET_SVG, 66, 50, 30, "swoop"]] },
-  ];
-  // true: versions not seen yet (or the newest) big on top, older ones folded under one button; false: every version in one grid
-  const NEWS_HERO = true;
-  const newsScreen = $("newsScreen"), newsList = $("newsList"), newsBtn = $("newsBtn");
-  let newsSeen = null;
-  try { newsSeen = localStorage.getItem("flyCatch.seen"); } catch (e) {}
-  const freshNews = n => newsSeen ? newer(n.v, newsSeen) : n === NEWS[0];
-  newsBtn.classList.toggle("fresh", !newsSeen || newer(NEWS[0].v, newsSeen));
-  const STACK = [[FLY_SVG, "#BFE6FA", "-8deg"], [butterflySVG(BF_COLORS[1]), "#E9D4FA", "4deg"], [ANT_SVG, "#E8C9A0", "-3deg"]];
-  function renderNews() {
-    const fresh = NEWS.filter(freshNews), hero = NEWS_HERO ? (fresh.length ? fresh : NEWS.slice(0, 1)) : [], old = NEWS.filter(n => !hero.includes(n));
-    newsList.innerHTML = (hero.length ? `<div class="nhero">${hero.map(newsTile).join("")}</div>
-      <button class="narch" type="button" aria-expanded="false" aria-controls="newsOld">
-        <span class="nstack" aria-hidden="true">${STACK.map(([s, c, r]) => `<i style="--c:${c};--r:${r}">${s}</i>`).join("")}</span>
-        <span>${T("newsOlder")} <small dir="ltr">${old.length}</small></span><span class="nchev" aria-hidden="true"></span>
-      </button>` : "") + `<div class="nold" id="newsOld"${hero.length ? " hidden" : ""}>${old.map(newsTile).join("")}</div>`;
-  }
-  function newsTile(n) {
-    const i = NEWS.indexOf(n);
-    return `<article class="nitem${freshNews(n) ? " fresh" : ""}">
-      <div class="nstage ${n.bg}" role="button" tabindex="0" data-i="${i}" aria-label="${n.v} ${T(n.k)}">
-        ${n.art.map(([h, x, y, w, a]) => `<i class="ni${a ? " a-" + a : ""}" style="left:${x}%;top:${y}%;width:${w}%">${h}</i>`).join("")}
-        <span class="nver">${freshNews(n) ? STAR_SVG : ""}<b dir="ltr">${n.v.replace(/\.0$/, "")}</b></span>
-        <div class="nbar"><p class="ncap">${T(n.k)}</p>${n.play ? `<button class="nplay" type="button" data-play="${n.play}" aria-label="${T("play")}"></button>` : ""}</div>
-      </div>
-    </article>`;
-  }
-  function openNews() {
-    renderNews();
-    startScreen.classList.remove("show"); newsScreen.classList.add("show");
-    newsSeen = NEWS[0].v; newsBtn.classList.remove("fresh");
-    try { localStorage.setItem("flyCatch.seen", newsSeen); } catch (e) {}
-    measure();
-  }
-  function closeNews() { newsScreen.classList.remove("show"); startScreen.classList.add("show"); measure(); }
-  holdButton(newsBtn, openNews);
-  $("newsBack").addEventListener("click", closeNews);
-  function newsTap(stage) {
-    sfx.init(); NEWS[stage.dataset.i].snd();
-    stage.classList.remove("go"); void stage.offsetWidth; stage.classList.add("go");
-  }
-  newsList.addEventListener("click", e => {
-    const arch = e.target.closest(".narch");
-    if (arch) {
-      const open = arch.getAttribute("aria-expanded") !== "true", old = $("newsOld"), card = arch.closest(".card");
-      const glide = top => card.scrollTo({ top, behavior: calm.matches ? "auto" : "smooth" });   // only the card; scrollIntoView would also shift the clipped game screen
-      const bar = card.nextElementSibling && card.nextElementSibling.classList.contains("kscroll") ? card.nextElementSibling : null;
-      arch.setAttribute("aria-expanded", String(open));
-      sfx.init(); if (open) sfx.uiOn(); else sfx.uiOff();
-      (old.folding || []).forEach(a => a.cancel()); old.folding = null; card.style.alignContent = "";
-      if (open) {
-        old.hidden = false; measure();
-        glide(card.scrollTop + arch.getBoundingClientRect().top - card.getBoundingClientRect().top - 12);
-        return;
-      }
-      if (calm.matches) { old.hidden = true; card.scrollTop = 0; measure(); return; }
-      // Closing: the pictures fade first (with the scrollbar, unless the smaller card still needs it), then the card shrinks to its new size
-      old.hidden = true; const stillScrolls = overflows(card); old.hidden = false;
-      if (stillScrolls) glide(0);   // a scrollbar that's fading away stays put
-      const fade = { duration: 260, easing: "ease-in", fill: "forwards" };
-      const cards = old.animate([{ opacity: 1, translate: "0 0", scale: 1 }, { opacity: 0, translate: "0 26px", scale: .86 }], fade);
-      old.folding = [cards, ...(bar && !stillScrolls ? [bar.animate([{ opacity: 1 }, { opacity: 0 }], fade)] : [])];
-      cards.onfinish = () => {
-        const from = card.offsetHeight;
-        old.hidden = true; card.scrollTop = 0; measure();
-        const to = card.offsetHeight;
-        cards.cancel();
-        card.style.alignContent = "start";
-        const shrink = card.animate([{ height: from + "px" }, { height: to + "px" }], { duration: 340, easing: "cubic-bezier(.3,0,.2,1)" });
-        old.folding.push(shrink);
-        shrink.onfinish = () => { (old.folding || []).forEach(a => a.cancel()); old.folding = null; card.style.alignContent = ""; };
-      };
-      return;
-    }
-    const play = e.target.closest(".nplay");
-    if (play) {
-      newsScreen.classList.remove("show");
-      const m = play.dataset.play;
-      if (m === "bfPick" || m === "butterflies") bfPick = m === "bfPick";
-      startGame(m === "bfPick" ? "butterflies" : m);
-      return;
-    }
-    const stage = e.target.closest(".nstage");
-    if (stage) newsTap(stage);
-  });
-  newsList.addEventListener("keydown", e => {
-    const stage = e.target.closest(".nstage");
-    if (stage && e.target === stage && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); newsTap(stage); }
-  });
+  initNews({ measure, holdButton, overflows: card => overflows(card), setBfPick: on => { bfPick = on; }, startGame });
 
   // ================= Install as app =================
-  const installBtn = $("installBtn"), iosHint = $("iosHint");
-  const installed = () => matchMedia("(display-mode: standalone)").matches ||
-    matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true;
-  let installEvt = null;
-  addEventListener("beforeinstallprompt", e => {   // Android and desktop Chrome/Edge
-    e.preventDefault(); installEvt = e;
-    if (!installed() && $("updateBtn").hidden) { installBtn.hidden = false; fitCards(); }   // an update waiting comes first
-  });
-  holdButton(installBtn, async () => {
-    if (!installEvt) return;
-    installEvt.prompt();
-    try { await installEvt.userChoice; } catch (e) {}
-    installEvt = null; installBtn.hidden = true; fitCards();
-  });
-  addEventListener("appinstalled", () => { installBtn.hidden = true; iosHint.hidden = true; fitCards(); });
-  // iOS mutes web audio in silent mode and pages can't detect it, so show a hint
-  const isAppleTouch = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (isAppleTouch) $("silentHint").hidden = false;
-  // No offline cache while developing on this computer, so every reload shows the latest files
-  const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
-  if ("serviceWorker" in navigator && local) {
-    navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(r => r.unregister()))).catch(() => {});
-    if (window.caches) caches.keys().then(keys => keys.forEach(k => caches.delete(k))).catch(() => {});
-  }
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
-    navigator.serviceWorker.register("sw.js").then(reg => {
-      // iOS has no install prompt, so show instructions once the site is installable
-      if (isAppleTouch && !installed()) { iosHint.hidden = false; fitCards(); }
-      // An installed app can stay open for days, so it also checks for a new version each time it comes back on screen
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
-    }).catch(() => {});
-    // Offer a grown-up "Update" pill only when the service worker holds a newer version than this page is running.
-    // A worker taking over is not enough: the page has often already loaded the new files, or it's the very first install
-    navigator.serviceWorker.addEventListener("message", e => {
-      if (!e.data || typeof e.data.version !== "string" || !newer(e.data.version, VERSION)) return;
-      $("updateBtn").hidden = false; installBtn.hidden = true; fitCards();   // one grown-up pill at a time; Install returns after the reload
-    });
-    const askVersion = () => { const w = navigator.serviceWorker.controller; if (w) w.postMessage("version"); };
-    navigator.serviceWorker.addEventListener("controllerchange", askVersion);
-    askVersion();
-  }
-  holdButton($("updateBtn"), () => location.reload());
+  initInstall(VERSION, { fitCards, holdButton });
 
   // ================= Pause =================
   function pauseGame() {
@@ -2509,14 +2058,14 @@ import { moveMenu, resetMenu } from "./menu/motion";
 
   function applyLang() {
     const html = document.documentElement;
-    html.lang = LANG; html.dir = T("dir") || "ltr";
+    html.lang = G.lang; html.dir = T("dir") || "ltr";
     document.title = T("title");
     document.querySelector('meta[name="apple-mobile-web-app-title"]').content = T("title");
     document.querySelectorAll("[data-i18n]").forEach(e => { e.textContent = T(e.dataset.i18n); });
     document.querySelectorAll("[data-i18n-aria]").forEach(e => e.setAttribute("aria-label", T(e.dataset.i18nAria)));
     document.querySelectorAll("[data-i18n-title]").forEach(e => { e.title = T(e.dataset.i18nTitle); });
     const next = nextLang();
-    $("langBtn").hidden = !next || next === LANG;
+    $("langBtn").hidden = !next || next === G.lang;
     if (next) { $("langBtn").textContent = STR[next].langName; $("langBtn").setAttribute("lang", next); }
     lvNum.textContent = ar(level + 1);
     renderTheme(); renderMute(); renderStats(); measure();
@@ -2531,35 +2080,31 @@ import { moveMenu, resetMenu } from "./menu/motion";
     setTheme(); renderTheme();
   });
   holdButton($("langBtn"), () => {
-    LANG = nextLang();
-    try { localStorage.setItem("flyCatch.lang", LANG); } catch (e) {}
+    chooseLang(nextLang());
     applyLang();
   });
 
   muteBtn.innerHTML = ICON_SPK;
   function renderMute() {
-    muteBtn.classList.toggle("off", muted);
-    muteBtn.setAttribute("aria-pressed", String(muted));
-    muteBtn.setAttribute("aria-label", muted ? T("unmute") : T("mute"));
+    muteBtn.classList.toggle("off", G.muted);
+    muteBtn.setAttribute("aria-pressed", String(G.muted));
+    muteBtn.setAttribute("aria-label", G.muted ? T("unmute") : T("mute"));
   }
   muteBtn.addEventListener("click", () => {
     sfx.init();
-    muted = !muted;
+    G.muted = !G.muted;
     renderMute();
     muteBtn.classList.remove("pop"); void muteBtn.offsetWidth; muteBtn.classList.add("pop");
-    if (muted) {
+    if (G.muted) {
       sfx.uiOff();   // play the tone before muting so it's heard
-      setTimeout(() => { if (muted) sfx.setMuted(true); }, 180);
+      setTimeout(() => { if (G.muted) sfx.setMuted(true); }, 180);
     } else {
       sfx.setMuted(false);
       sfx.uiOn();
     }
   });
   renderMute();
-  langReady.then(() => {
-    if (!STR[LANG]) LANG = loadedLangs()[0] || DEFAULT_LANG;
-    applyLang();
-  });
+  langReady.then(applyLang);
 
   // ================= Clouds and lighting =================
   const sunEl = document.querySelector(".sun"), cloudEls = [...document.querySelectorAll(".cloud")];
