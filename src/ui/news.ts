@@ -2,10 +2,14 @@ import { ANT_SVG, FOODS, HILL_SVG } from "../ants/art";
 import { BF_COLORS, butterflySVG, gardenFlowerSVG } from "../butterflies/art";
 import { BEE_SVG, FLY_SVG, PETALS, flowerSVG } from "../flies/art";
 import { T } from "../game/lang";
+import { measure } from "../game/measure";
 import { sfx } from "../game/sound";
+import { G } from "../game/state";
 import { NET_SVG, STAR_SVG, TROPHY_SVG } from "../game/svg";
 import { $, newer } from "../game/utils";
 import { calm } from "../render/motion";
+import { overflows } from "./cards";
+import { holdButton } from "./hold";
 
 // One picture per version that changed something a child can see, newest first, so a 3-year-old can follow it.
 // Each art item is [markup, centre x %, centre y %, width % of the stage, animation]; play starts that mode.
@@ -60,14 +64,10 @@ const NEWS_HERO = true;
 const STACK = [[FLY_SVG, "#BFE6FA", "-8deg"], [butterflySVG(BF_COLORS[1]), "#E9D4FA", "4deg"], [ANT_SVG, "#E8C9A0", "-3deg"]];
 
 export interface NewsDeps {
-  measure(): void;
-  holdButton(btn: HTMLElement, action: () => void): void;
-  overflows(card: HTMLElement): boolean;
-  setBfPick(on: boolean): void;
   startGame(mode: string): void;
 }
 
-export function initNews({ measure, holdButton, overflows, setBfPick, startGame }: NewsDeps) {
+export function initNews({ startGame }: NewsDeps) {
   const startScreen = $("startScreen"), newsScreen = $("newsScreen"), newsList = $("newsList"), newsBtn = $("newsBtn");
   let newsSeen: string | null = null;
   try { newsSeen = localStorage.getItem("flyCatch.seen"); } catch (e) {}
@@ -144,7 +144,7 @@ export function initNews({ measure, holdButton, overflows, setBfPick, startGame 
     if (play) {
       newsScreen.classList.remove("show");
       const m = play.dataset.play!;
-      if (m === "bfPick" || m === "butterflies") setBfPick(m === "bfPick");
+      if (m === "bfPick" || m === "butterflies") G.bfPick = m === "bfPick";
       startGame(m === "bfPick" ? "butterflies" : m);
       return;
     }

@@ -1,5 +1,16 @@
+export type Mode = "kids" | "bees" | "challenge" | "butterflies" | "ants" | "find";
+
 // The game's shared mutable state: every value more than one module reads or writes lives here, read and written as G.x
 export const G = {
   muted: false,
   lang: "",
+  // Measurements: play area, fly size, net radius, room under the HUD; B, F, A: butterfly, garden flower and ant sizes
+  W: 0, H: 0, MIN: 0, S: 70, NET_R: 60, TOP_PAD: 80,
+  B: 80, F: 140, A: 90,
+  MODE: "kids" as Mode, bfPick: false, antPick: false,
+  level: 0, caughtInLevel: 0, running: false, paused: false, gameOver: false,
+  pending: 0, gen: 0, endTimer: undefined as number | undefined,
+  resumeQueue: [] as (() => void)[],
+  clock: 0, timeLeft: 0, shownTime: -1, lowTick: -1,
+  score: 0, streak: 0, bestStreak: 0, swings: 0, goodSwings: 0,
 };

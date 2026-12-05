@@ -1,3 +1,5 @@
+import { BEE_SVG, FLY_SVG } from "../flies/art";
+
 export const NET_SVG = `
 <svg viewBox="0 0 200 200" aria-hidden="true">
   <line x1="124" y1="124" x2="190" y2="190" stroke="#8A5A3B" stroke-width="11" stroke-linecap="round"/>
@@ -51,3 +53,26 @@ export const ICON_SPK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
     <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>
     <g class="waves"><path d="M16.5 8.5a5 5 0 010 7"/><path d="M19 6a8.5 8.5 0 010 12"/></g>
     <g class="cross"><path d="M17 9l5 6"/><path d="M22 9l-5 6"/></g></svg>`;
+export const MUTED_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6"/><path d="M22 9l-5 6"/></svg>`;
+export const PLAY_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg>`;
+export const CUP_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M18 13H10v4a9 9 0 0 0 9 9M46 13h8v4a9 9 0 0 1-9 9" fill="none" stroke="#D9921B" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="29.5" y="34" width="5" height="11" fill="#E5A92A"/>
+  <path d="M18 8h28v14a14 14 0 0 1-28 0z" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M23 12v9" stroke="#FFF" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>
+  <path transform="translate(25 11) scale(.58)" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="#FFF3B0"/>
+  <rect x="20" y="44" width="24" height="6" rx="2" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5"/>
+  <rect x="16" y="50" width="32" height="8" rx="2.5" fill="#8B5A3C"/></svg>`;
+export const LINE = `fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+export const HAND_ICO = `<svg viewBox="0 0 24 24" ${LINE}><path d="M9 12V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.9L9 15.5"/></svg>`;
+export const BULB_ICO = `<svg viewBox="0 0 24 24" ${LINE}><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></svg>`;
+export const TIMER_ICO = `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="14" r="7"/><path d="M12 14v-3.5M10 3h4M18.5 7.5l1.5-1.5"/></svg>`;
+export const BACK_ICO = `<svg viewBox="0 0 24 24" ${LINE} stroke-width="2.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>`;
+export const ICONS: Record<string, string> = { hand: HAND_ICO, bulb: BULB_ICO, timer: TIMER_ICO, back: BACK_ICO, fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG, muted: MUTED_SVG, play: PLAY_SVG, cup: CUP_SVG };
+// Day, night, or as the device is set (auto)
+export const THEME_ICO: Record<string, string> = {
+  auto: `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>`,
+  light: `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>`,
+  dark: `<svg viewBox="0 0 24 24" ${LINE}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>`,
+};

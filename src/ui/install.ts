@@ -1,16 +1,13 @@
 import { $, newer } from "../game/utils";
+import { fitCards } from "./cards";
+import { holdButton } from "./hold";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<unknown>;
   userChoice: Promise<unknown>;
 }
 
-export interface InstallDeps {
-  fitCards(): void;
-  holdButton(btn: HTMLElement, action: () => void): void;
-}
-
-export function initInstall(version: string, { fitCards, holdButton }: InstallDeps) {
+export function initInstall(version: string) {
   const installBtn = $("installBtn"), iosHint = $("iosHint");
   const installed = () => matchMedia("(display-mode: standalone)").matches ||
     matchMedia("(display-mode: fullscreen)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;

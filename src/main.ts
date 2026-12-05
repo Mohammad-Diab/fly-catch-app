@@ -1,23 +1,31 @@
 // @ts-nocheck   (legacy code, typed piece by piece as it moves into its own modules)
-import { BEE_SVG, FLY_SVG, PETALS, flowerSVG } from "./flies/art";
-import { drawBeeFlower, drawFlier, flowerGone, wantFliers, wantFlowers, wingsAt } from "./flies/look";
-import { BF_COLORS, addPageDefs, butterflySVG, gardenFlowerSVG } from "./butterflies/art";
 import { ANT_SVG, FOODS, HILL_SVG, PEEK_SVG } from "./ants/art";
-import { drawAnt, drawFood, wantAnts, wantFoods } from "./ants/look";
+import { antLevels } from "./ants/game";
+import { drawAnt, drawFood } from "./ants/look";
+import { BF_COLORS, addPageDefs, butterflySVG, gardenFlowerSVG } from "./butterflies/art";
+import { BF_EASY, BF_LEVELS } from "./butterflies/game";
+import { bugSize, drawBug, drawGarden, drawSlot, flap, gardenGone } from "./butterflies/look";
 import { LADYBUG_SVG, MUSHROOM_COLORS, mushroomSVG } from "./find/art";
+import { FIND_LEVELS } from "./find/game";
 import { buildScene } from "./find/scene";
-import { bugSize, drawBug, drawGarden, drawSlot, flap, gardenGone, wantBugs, wantGarden, wantSlots } from "./butterflies/look";
-import { bakeScenery, watchColours } from "./render/scenery";
-import { Stage } from "./render/stage";
-import { lowerQuality } from "./render/sprites";
-import { addIcon, antLook, butterflyLook, drawIcons, flierLook, sizeIcons } from "./menu/icons";
-import { moveMenu, resetMenu } from "./menu/motion";
+import { BEE_SVG, FLY_SVG, PETALS } from "./flies/art";
+import { drawBeeFlower, drawFlier, flowerGone, wingsAt } from "./flies/look";
+import { banner, endScreen, flora, fx, glass, hud, layer, lvNum, muteBtn, stage, starsEl, startScreen } from "./game/dom";
 import { STR, T, chooseLang, firstLang, loadLangs, nextLang } from "./game/lang";
+import { ALLOT, BEE, CH, FLY_LIFE, LEVELS, LV, MULTI, SIZES, TIME_PTS, isCh, sizePts } from "./game/levels";
+import { bounds, initMeasure, measure, prepareArt } from "./game/measure";
 import { miss } from "./game/miss";
 import { sfx } from "./game/sound";
 import { G } from "./game/state";
-import { BFNET_SVG, DOWNLOAD_SVG, GIFT_SVG, HAND_SVG, ICON_SPK, NET_SVG, REFRESH_SVG, STAR_SVG, TROPHY_SVG } from "./game/svg";
+import { BFNET_SVG, CUP_SVG, HAND_SVG, ICONS, ICON_SPK, NET_SVG, STAR_SVG, THEME_ICO } from "./game/svg";
 import { $, angDiff, ar, clamp, lerpDeg, num, pick, rand, shuffle } from "./game/utils";
+import { addIcon, antLook, butterflyLook, drawIcons, flierLook } from "./menu/icons";
+import { moveMenu, resetMenu } from "./menu/motion";
+import { calm } from "./render/motion";
+import { bakeScenery, watchColours } from "./render/scenery";
+import { lowerQuality } from "./render/sprites";
+import { fitCards, initCards } from "./ui/cards";
+import { holdButton, holdLink } from "./ui/hold";
 import { initInstall } from "./ui/install";
 import { initNews } from "./ui/news";
 (() => {
@@ -26,83 +34,19 @@ import { initNews } from "./ui/news";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 111;
+  const BUILD = 112;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
 
-  // ================= Levels =================
-  // Kids and bees modes, each level one even step harder; speed in px/s, rest = rests per second, restDur = rest length range (s)
-  const LEVELS = [
-    { flies: 1, goal:  5, speed:  90, rest: .55, restDur: [1.2, 2.2] },
-    { flies: 2, goal:  8, speed: 110, rest: .49, restDur: [1.15, 2.05] },
-    { flies: 3, goal: 11, speed: 130, rest: .43, restDur: [1.1, 1.9] },
-    { flies: 4, goal: 14, speed: 150, rest: .37, restDur: [1.05, 1.75] },
-    { flies: 5, goal: 17, speed: 170, rest: .31, restDur: [1, 1.6] },
-  ];
-  // Challenge keeps its own tuned curve, scaled further by CH below
-  const CH_LEVELS = [
-    { flies: 1, goal:  5, speed:  90, rest: .55, restDur: [1.2, 2.2] },
-    { flies: 2, goal:  8, speed: 125, rest: .45, restDur: [1.05, 2.05] },
-    { flies: 3, goal: 12, speed: 160, rest: .38, restDur: [.9, 1.9] },
-    { flies: 4, goal: 16, speed: 195, rest: .30, restDur: [.75, 1.75] },
-    { flies: 5, goal: 20, speed: 230, rest: .24, restDur: [.6, 1.6] },
-  ];
   // ================= Languages =================
   G.lang = firstLang();
   const langReady = loadLangs();
 
-  // ================= Challenge mode =================
-  // Tuned by simulating pro, average and beginner players on laptop and phone
-  const CH = { speed: 1.5, rest: .4, restDur: .6, net: .72, reach: .15 };
-  const ALLOT = [20, 10, 10, 11, 13];   // seconds added per level; leftover carries over
-  const TIME_PTS = 200;   // points per remaining second at finish
-  const MULTI = { 1: 1, 2: 1.5, 3: 2, 4: 3, 5: 4 };
-  // Fly size multipliers per mode
-  const SIZES = { kids: [1, 1.2, 1.4], bees: [1, 1.2, 1.4], challenge: [.7, .85, 1, 1.2] };
-  const BEE = {
-    chance: [.45, .45, .3, .3, .3],   // more frequent in levels 1 and 2
-    life: 30,   // safety cap if it never reaches the flower
-    speed: .85,
-    sip: [5.5, 6.5],   // about 6 seconds on the flower
-  };
-  const FLY_LIFE = [25, 25];   // safety cap; flies normally leave after 3-4 rests
-  const sizePts = sc => clamp(1 / sc, .85, 1.45);   // smaller fly is harder, so more points
-  let MODE = "kids", bfPick = false, antPick = false;
-  const isCh = () => MODE === "challenge";
-  const LV = () => (isCh() ? CH_LEVELS : MODE === "butterflies" ? (bfPick ? BF_LEVELS : BF_EASY) : MODE === "ants" ? antLevels() : MODE === "find" ? FIND_LEVELS : LEVELS)[level];
-
   // ================= Elements =================
-  const glass = $("glass"), layer = $("layer"), fx = $("fx"), hud = $("hud");
-  const starsEl = $("stars"), lvNum = $("lvNum"), banner = $("banner");
-  const startScreen = $("startScreen"), endScreen = $("endScreen");
-  const muteBtn = $("mute");
-  const stage = new Stage($("stage"));
   $("heroFly").innerHTML = FLY_SVG;
-  const MUTED_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6"/><path d="M22 9l-5 6"/></svg>`;
-  const PLAY_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg>`;
-  const CUP_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true">
-    <path d="M18 13H10v4a9 9 0 0 0 9 9M46 13h8v4a9 9 0 0 1-9 9" fill="none" stroke="#D9921B" stroke-width="3.5" stroke-linecap="round"/>
-    <rect x="29.5" y="34" width="5" height="11" fill="#E5A92A"/>
-    <path d="M18 8h28v14a14 14 0 0 1-28 0z" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M23 12v9" stroke="#FFF" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>
-    <path transform="translate(25 11) scale(.58)" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="#FFF3B0"/>
-    <rect x="20" y="44" width="24" height="6" rx="2" fill="#FFC93C" stroke="#D9921B" stroke-width="2.5"/>
-    <rect x="16" y="50" width="32" height="8" rx="2.5" fill="#8B5A3C"/></svg>`;
-  const LINE = `fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
-  const HAND_ICO = `<svg viewBox="0 0 24 24" ${LINE}><path d="M9 12V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.9L9 15.5"/></svg>`;
-  const BULB_ICO = `<svg viewBox="0 0 24 24" ${LINE}><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></svg>`;
-  const TIMER_ICO = `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="14" r="7"/><path d="M12 14v-3.5M10 3h4M18.5 7.5l1.5-1.5"/></svg>`;
-  const BACK_ICO = `<svg viewBox="0 0 24 24" ${LINE} stroke-width="2.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>`;
-  const ICONS = { hand: HAND_ICO, bulb: BULB_ICO, timer: TIMER_ICO, back: BACK_ICO, fly: FLY_SVG, bee: BEE_SVG, download: DOWNLOAD_SVG, refresh: REFRESH_SVG, trophy: TROPHY_SVG, gift: GIFT_SVG, muted: MUTED_SVG, play: PLAY_SVG, cup: CUP_SVG };
   document.querySelectorAll("[data-ico]").forEach(e => { if (ICONS[e.dataset.ico]) e.innerHTML = ICONS[e.dataset.ico]; });
   // Day, night, or as the device is set (auto); kept on this device
-  const THEME_ICO = {
-    auto: `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>`,
-    light: `<svg viewBox="0 0 24 24" ${LINE}><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>`,
-    dark: `<svg viewBox="0 0 24 24" ${LINE}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>`,
-  };
   const THEMES = ["auto", "light", "dark"];
   let theme = "auto";
   try { const t = localStorage.getItem("flyCatch.theme"); if (THEMES.includes(t)) theme = t; } catch (e) {}
@@ -111,77 +55,45 @@ import { initNews } from "./ui/news";
 
 
   // ================= Measurements =================
-  let W = 0, H = 0, MIN = 0, S = 70, NET_R = 60, TOP_PAD = 80;
-  function measure() {
-    const r = glass.getBoundingClientRect();
-    W = r.width; H = r.height; MIN = Math.min(W, H);
-    S = clamp(MIN * 0.15, 58, Math.max(100, MIN * 0.09));   // caps only grow on very large screens
-    NET_R = clamp(MIN * 0.12, 50, Math.max(86, MIN * 0.078));
-    if (isCh()) NET_R = Math.max(40, NET_R * CH.net);
-    TOP_PAD = hud.getBoundingClientRect().height + 12;   // includes CSS zoom on large screens
-    glass.style.setProperty("--fly", S + "px");
-    stage.resize(W, H);
-    bfMeasure(); antMeasure(); findMeasure(); prepareArt(); bfLayout();
-    sizeNet(cursorNet);
-    fitCards(); sizeIcons();
-  }
-  // Pictures for this mode's flies, bees and flowers, made ahead at the size they'll be drawn
-  function prepareArt() {
-    const d = stage.dpr, pool = SIZES[MODE] || [];
-    wantFliers([...pool.map(sc => ["fly", S * sc * d]), ...(MODE === "bees" ? pool.map(sc => ["bee", S * sc * d]) : [])]);
-    if (MODE === "bees") wantFlowers(PETALS, S * 1.45 * d, d);
-    if (MODE === "butterflies") {
-      const ks = BF_COLORS.slice(0, LV().pool);
-      wantBugs(ks, B * 1.12 * d, d); wantGarden(ks, F * d, d); wantSlots(ks, B * .9 * d);
-    }
-    if (MODE === "ants") { wantAnts(A * d, d); wantFoods(A * .5 * d, d, antPick ? FOODS.length : LV().foods); }
-  }
-  function bounds(h = S * 0.5) {
-    return { minX: h + 6, maxX: W - h - 6, minY: TOP_PAD + h * 0.4, maxY: H - h - 6 };
-  }
+  initMeasure({ bfMeasure, antMeasure, findMeasure, bfLayout, sizeCursorNet: () => sizeNet(cursorNet) });
 
   // ================= State =================
-  let flies = [], level = 0, caughtInLevel = 0, running = false, gameOver = false;
-  let pending = 0, gen = 0, endTimer = null;
-  let clock = 0, timeLeft = 0, shownTime = -1, lowTick = -1;
-  let paused = false, resumeQueue = [];
-  let score = 0, streak = 0, bestStreak = 0, swings = 0, goodSwings = 0;
-
+  let flies = [];
   const isAlive = f => f.state === "fly" || f.state === "rest";
   const isBee = f => f.kind === "bee";
-  const leaving = f => f.state === "exit" && running;   // flying off screen while the game is still running
-  const aliveCount = () => flies.filter(f => isBee(f) ? !f.dead : (isAlive(f) || (f.leftNat && f.state === "exit"))).length + pending;
+  const leaving = f => f.state === "exit" && G.running;   // flying off screen while the game is still running
+  const aliveCount = () => flies.filter(f => isBee(f) ? !f.dead : (isAlive(f) || (f.leftNat && f.state === "exit"))).length + G.pending;
   let lastKind = "fly";
   function chooseKind() {
-    if (MODE !== "bees") return "fly";
+    if (G.MODE !== "bees") return "fly";
     const fliesNow = flies.filter(f => !isBee(f) && isAlive(f)).length;
-    const last = level === LEVELS.length - 1;
+    const last = G.level === LEVELS.length - 1;
     // Last level: never spawn more flies than needed to win
-    if (last && fliesNow >= LV().goal - caughtInLevel) return Math.random() < BEE.chance[level] ? "bee" : null;
+    if (last && fliesNow >= LV().goal - G.caughtInLevel) return Math.random() < BEE.chance[G.level] ? "bee" : null;
     // No two bees in a row while no flies are on screen
     if (lastKind === "bee" && fliesNow === 0) return "fly";
-    return Math.random() < BEE.chance[level] ? "bee" : "fly";
+    return Math.random() < BEE.chance[G.level] ? "bee" : "fly";
   }
-  const baseSpeed = () => LV().speed * clamp(MIN / 700, .62, 1.15) * (isCh() ? CH.speed : 1);
+  const baseSpeed = () => LV().speed * clamp(G.MIN / 700, .62, 1.15) * (isCh() ? CH.speed : 1);
   const restChance = () => LV().rest * (isCh() ? CH.rest : 1);
 
   // ================= Flies =================
   function spawnFly(kind = "fly") {
-    const pool = SIZES[MODE];
+    const pool = SIZES[G.MODE];
     const sc = pool[Math.floor(Math.random() * pool.length)];
-    const Z = S * sc;
+    const Z = G.S * sc;
 
     const flower = kind === "bee" ? plantFlower() : null;
     let edge = Math.floor(Math.random() * 4);
-    if (flower) edge = flower.x < W / 2 ? 1 : 0;   // enter from the far side for a longer trip to the flower
+    if (flower) edge = flower.x < G.W / 2 ? 1 : 0;   // enter from the far side for a longer trip to the flower
     let x, y;
-    if (edge === 0)      { x = -Z;    y = rand(TOP_PAD, H - Z); }
-    else if (edge === 1) { x = W + Z; y = rand(TOP_PAD, H - Z); }
-    else if (edge === 2) { x = rand(Z, W - Z); y = -Z; }
-    else                 { x = rand(Z, W - Z); y = H + Z; }
-    let tx = rand(W * .25, W * .75), ty = rand(Math.max(TOP_PAD + Z, H * .3), H * .72);
+    if (edge === 0)      { x = -Z;    y = rand(G.TOP_PAD, G.H - Z); }
+    else if (edge === 1) { x = G.W + Z; y = rand(G.TOP_PAD, G.H - Z); }
+    else if (edge === 2) { x = rand(Z, G.W - Z); y = -Z; }
+    else                 { x = rand(Z, G.W - Z); y = G.H + Z; }
+    let tx = rand(G.W * .25, G.W * .75), ty = rand(Math.max(G.TOP_PAD + Z, G.H * .3), G.H * .72);
     if (flower) {   // start above the flower and head down to it
-      y = clamp(flower.y - rand(40, 150), TOP_PAD + Z * .5, H - Z);
+      y = clamp(flower.y - rand(40, 150), G.TOP_PAD + Z * .5, G.H - Z);
       tx = flower.x; ty = flower.y;
     }
     const heading = Math.atan2(ty - y, tx - x);
@@ -202,13 +114,13 @@ import { initNews } from "./ui/news";
 
   function step(dt) {
     for (const f of flies) {
-      const Z = S * f.sc, b = bounds(Z * .5);
+      const Z = G.S * f.sc, b = bounds(Z * .5);
       f.t += dt;
       if (f.bump > 0) f.bump -= dt;
       if (f.entered && isAlive(f)) {
         f.life -= dt;
         if (isBee(f)) { if (f.life <= 0) beeDone(f); }   // safety cap
-        else if (MODE === "bees" && f.life <= 0) { f.leftNat = true; leave(f, 1.3); }
+        else if (G.MODE === "bees" && f.life <= 0) { f.leftNat = true; leave(f, 1.3); }
       }
 
       if (f.state === "fly") {
@@ -239,7 +151,7 @@ import { initNews } from "./ui/news";
         f.y += Math.sin(hd) * sp * dt;
 
         if (!f.entered) {
-          if (f.x > b.minX && f.x < b.maxX && f.y > b.minY && f.y < b.maxY) { f.entered = true; f.born = clock; }
+          if (f.x > b.minX && f.x < b.maxX && f.y > b.minY && f.y < b.maxY) { f.entered = true; f.born = G.clock; }
         } else {
           if (f.x < b.minX) { f.x = b.minX; f.heading = Math.PI - f.heading; f.target = f.heading; }
           if (f.x > b.maxX) { f.x = b.maxX; f.heading = Math.PI - f.heading; f.target = f.heading; }
@@ -268,7 +180,7 @@ import { initNews } from "./ui/news";
         f.rot = lerpDeg(f.rot, f.rotTarget, clamp(dt * 12, 0, 1));
         if (f.rest <= 0) {
           if (f.sip) beeDone(f);
-          else if (MODE === "bees" && !isBee(f) && --f.restsLeft <= 0) {
+          else if (G.MODE === "bees" && !isBee(f) && --f.restsLeft <= 0) {
             f.leftNat = true; leave(f, 1.3);   // rested 3-4 times: leave
           } else {
             f.state = "fly"; f.flying = true;
@@ -283,13 +195,13 @@ import { initNews } from "./ui/news";
         f.y += f.vy * dt;
         f.xOff = Math.sin(f.slideT * 8) * 5 * Math.max(0, 1 - f.slideT * .7);
         f.rot = lerpDeg(f.rot, 180, clamp(dt * 2.4, 0, 1));
-        if (f.y > H + Z) f.dead = true;
+        if (f.y > G.H + Z) f.dead = true;
 
       } else if (f.state === "exit") {
         f.x += Math.cos(f.heading) * f.speed * f.exitK * dt;
         f.y += Math.sin(f.heading) * f.speed * f.exitK * dt;
         f.rot = lerpDeg(f.rot, f.heading * 180 / Math.PI + 90, clamp(dt * 10, 0, 1));
-        if (f.x < -Z * 2 || f.x > W + Z * 2 || f.y < -Z * 2 || f.y > H + Z * 2) f.dead = true;
+        if (f.x < -Z * 2 || f.x > G.W + Z * 2 || f.y < -Z * 2 || f.y > G.H + Z * 2) f.dead = true;
       }
 
     }
@@ -297,7 +209,7 @@ import { initNews } from "./ui/news";
     if (flies.some(f => f.dead)) {
       const refill = flies.some(f => f.dead && (isBee(f) || f.leftNat));
       flies = flies.filter(f => { if (f.dead && f.voice) f.voice.stop(); return !f.dead; });
-      if (refill && running) fill();   // freed slot for a new fly or bee
+      if (refill && G.running) fill();   // freed slot for a new fly or bee
     }
   }
 
@@ -307,7 +219,7 @@ import { initNews } from "./ui/news";
     for (let i = 0; i < act.length; i++) for (let j = i + 1; j < act.length; j++) {
       const a = act[i], c = act[j];
       const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || .001;
-      const min = (a.sc + c.sc) * S * .42;
+      const min = (a.sc + c.sc) * G.S * .42;
       if (d >= min) continue;
       const aFix = a.sip, cFix = c.sip;   // a sipping bee is never pushed
       if (aFix && cFix) continue;
@@ -326,14 +238,13 @@ import { initNews } from "./ui/news";
   }
 
   // Bee flowers
-  const flora = $("flora");
   let beeFlowers = [];
   function plantFlower() {
-    const F = S * 1.45;
+    const F = G.S * 1.45;
     let x, base, tries = 0;
     do {
-      x = rand(W * .12, W * .88);
-      base = rand(H * .86, H * .98);   // root in the green ground strip
+      x = rand(G.W * .12, G.W * .88);
+      base = rand(G.H * .86, G.H * .98);   // root in the green ground strip
     } while (++tries < 12 && flies.some(f => f.flower && Math.abs(f.flower.x - x) < F * 1.1));
     const fl = { x, y: base - F * .75, base, F, c: PETALS[Math.floor(Math.random() * PETALS.length)], t: 0, wiltAt: -1 };
     beeFlowers.push(fl);
@@ -351,8 +262,8 @@ import { initNews } from "./ui/news";
 
   // Fly off toward the nearest edge
   function leave(f, k) {
-    const Z = S * f.sc;
-    const dl = f.x, dr = W - f.x, dtp = f.y, db = H - f.y, m = Math.min(dl, dr, dtp, db);
+    const Z = G.S * f.sc;
+    const dl = f.x, dr = G.W - f.x, dtp = f.y, db = G.H - f.y, m = Math.min(dl, dr, dtp, db);
     f.heading = (m === dl ? Math.PI : m === dr ? 0 : m === dtp ? -Math.PI / 2 : Math.PI / 2) + rand(-.3, .3);
     f.state = "exit"; f.exitK = k; f.flying = true;
   }
@@ -367,9 +278,9 @@ import { initNews } from "./ui/news";
     el.className = "bee-alert";
     el.innerHTML = ALERT_SVG + "<span>" + T(key) + "</span>";
     fx.appendChild(el);
-    const half = Math.min(W / 2, el.offsetWidth / 2 + 8);   // keeps the whole badge on screen
-    el.style.left = clamp(x, half, W - half) + "px";
-    el.style.top  = clamp(y, TOP_PAD + 70, H - 70) + "px";
+    const half = Math.min(G.W / 2, el.offsetWidth / 2 + 8);   // keeps the whole badge on screen
+    el.style.left = clamp(x, half, G.W - half) + "px";
+    el.style.top  = clamp(y, G.TOP_PAD + 70, G.H - 70) + "px";
     setTimeout(() => el.remove(), 1400);
     glass.classList.add("warn");
     clearTimeout(warnT);
@@ -393,29 +304,11 @@ import { initNews } from "./ui/news";
   // Colours a young child still mixes up: never a flower of one with butterflies of the other on screen
   const BF_CLOSE = [["blue", "purple"]];
   const bfClose = (a, b) => BF_CLOSE.some(([x, y]) => (a.id === x && b.id === y) || (a.id === y && b.id === x));
-  // pool: how many of BF_COLORS the level may use; colors: butterfly colours in each part of the level;
-  // flowers: flowers on screen at once, each wanting one of those colours
-  // (the rest have no flower); flies: most butterflies in the air at once, counting ones still flying away; speed px/s; per: butterflies per flower;
-  // goal: flowers per level, a multiple of flowers
-  const BF_EASY = [
-    { pool: 3, colors: 1, flowers: 1, flies: 2, speed: 44, per: 2, goal: 3 },
-    { pool: 3, colors: 1, flowers: 1, flies: 3, speed: 48, per: 3, goal: 4 },   // one flower that takes three
-    { pool: 3, colors: 2, flowers: 2, flies: 3, speed: 54, per: 2, goal: 6 },   // then two flowers
-    { pool: 4, colors: 2, flowers: 2, flies: 3, speed: 58, per: 3, goal: 6 },
-    { pool: 4, colors: 2, flowers: 2, flies: 4, speed: 64, per: 3, goal: 6 },
-  ];
-  const BF_LEVELS = [
-    { pool: 3, colors: 1, flowers: 1, flies: 2, speed: 48, per: 2, goal: 3 },   // warm-up: every butterfly is right
-    { pool: 3, colors: 2, flowers: 2, flies: 3, speed: 52, per: 2, goal: 6 },   // still every butterfly is right, each to its own flower
-    { pool: 3, colors: 2, flowers: 1, flies: 3, speed: 56, per: 2, goal: 3 },   // first real choice: only one colour fits
-    { pool: 4, colors: 3, flowers: 2, flies: 4, speed: 62, per: 2, goal: 6 },   // one colour has no flower
-    { pool: 4, colors: 4, flowers: 2, flies: 4, speed: 68, per: 2, goal: 6 },   // two colours have no flower
-  ];
   const BF_HINT_AFTER = 4;   // seconds without a match before the right butterflies glow
   const BF_AFTER_CATCH = 2;   // seconds after a catch before the next butterfly flies in
 
   let garden = [];   // every garden flower on screen, wilting ones too (bfFlowers holds only the ones still in play)
-  let bugs = [], bfCarries = [], bfOnClear = null, bfSpawnT = 0, bfFlowers = [], bfPartN = 1, bfSet = null, bfSeen = [], bfHintT = 0, B = 80, F = 140;
+  let bugs = [], bfCarries = [], bfOnClear = null, bfSpawnT = 0, bfFlowers = [], bfPartN = 1, bfSet = null, bfSeen = [], bfHintT = 0;
   // Every part of a stage picks random colours from its level's pool: the flowers' colours, then the ones with no flower.
   // Close colours never meet as "right" and "wrong"; among the choices left, flower colours not shown yet come first
   // and the last part's are avoided, so every colour gets its turn
@@ -438,36 +331,36 @@ import { initNews } from "./ui/news";
     return { flowers, all: flowers.concat(c.rest), fresh: true };
   }
   function bfMeasure() {
-    B = S * 1.15;
-    F = clamp(MIN * .26, 96, Math.max(190, MIN * .16));
-    if (MODE === "butterflies" && LV().flowers > 1) F = Math.min(F, (W / 2 - B * .42 - 24) / 1.24);   // two flowers and their counters fit side by side
+    G.B = G.S * 1.15;
+    G.F = clamp(G.MIN * .26, 96, Math.max(190, G.MIN * .16));
+    if (G.MODE === "butterflies" && LV().flowers > 1) G.F = Math.min(G.F, (G.W / 2 - G.B * .42 - 24) / 1.24);   // two flowers and their counters fit side by side
   }
-  const bfBand = () => ({ minX: B * .6, maxX: W - B * .6, minY: TOP_PAD + B * .5, maxY: Math.max(TOP_PAD + B * 1.5, H - F * 1.25 - B * .2) });
+  const bfBand = () => ({ minX: G.B * .6, maxX: G.W - G.B * .6, minY: G.TOP_PAD + G.B * .5, maxY: Math.max(G.TOP_PAD + G.B * 1.5, G.H - G.F * 1.25 - G.B * .2) });
   // One or two flowers, always in the same spots in the middle of the ground, so the child's eyes stay in one place
-  const bfHead = fl => ({ x: bfPartN > 1 ? W / 2 + (fl.i ? 1 : -1) * F * .68 : W / 2, y: H - F * (140 / 120) * .98 + F * (50 / 120) });
+  const bfHead = fl => ({ x: bfPartN > 1 ? G.W / 2 + (fl.i ? 1 : -1) * G.F * .68 : G.W / 2, y: G.H - G.F * (140 / 120) * .98 + G.F * (50 / 120) });
   function bfSlot(fl, j) {
     const h = bfHead(fl), spots = [[0, -.3], [-.3, -.12], [.3, -.12]];
-    return { x: h.x + spots[j][0] * F, y: h.y + spots[j][1] * F };
+    return { x: h.x + spots[j][0] * G.F, y: h.y + spots[j][1] * G.F };
   }
   const bfNeed = fl => fl.per - fl.bugs.length;
   const bfOpen = () => bfFlowers.filter(fl => bfNeed(fl) > 0);
   function bfLayout() {
-    const fh = F * 140 / 120, rtl = document.documentElement.dir === "rtl", two = bfPartN > 1;
+    const fh = G.F * 140 / 120, rtl = document.documentElement.dir === "rtl", two = bfPartN > 1;
     for (const fl of bfFlowers) {
       const h = bfHead(fl);
-      fl.at = { x: h.x, base: H - fh * .98 + fh, F };
+      fl.at = { x: h.x, base: G.H - fh * .98 + fh, F: G.F };
       fl.bugs.forEach((b, j) => { if (b.state === "rest") { const p = bfSlot(fl, j); b.x = p.x; b.y = p.y; } });
       fl.slotAt = fl.slotOn ? bfSlot(fl, fl.bugs.length) : null;
       // The counter sits beside its flower: on the reading-end side for one flower, on the outer side for two
-      const side = two ? (fl.i ? 1 : -1) : (rtl ? -1 : 1), x = h.x + side * F * .56;
-      fl.count.style.setProperty("--m", B * .42 + "px");
+      const side = two ? (fl.i ? 1 : -1) : (rtl ? -1 : 1), x = h.x + side * G.F * .56;
+      fl.count.style.setProperty("--m", G.B * .42 + "px");
       fl.count.style.transform = `translate(${x}px,${h.y}px) translate(${side < 0 ? "-100%" : "0"},-50%)`;
     }
   }
 
   // A new part of the stage: its flowers grow on an empty screen, then their butterflies fly in
   function bfNewPart() {
-    if (gameOver) return;
+    if (G.gameOver) return;
     if (!bfSet || !bfSet.fresh) bfSet = bfPickSet();
     bfSet.fresh = false;
     const ks = bfSet.flowers.slice();
@@ -491,10 +384,10 @@ import { initNews } from "./ui/news";
   }
   const BF_SIZES = [.9, 1, 1.12];
   function bfSpawn(k) {
-    const size = B * pick(BF_SIZES);
+    const size = G.B * pick(BF_SIZES);
     const band = bfBand(), left = Math.random() < .5;
     const b = { k, size, sz0: size, szAt: -99, szDur: .8, ph: Math.random(), flee: false, rest: false, carried: false,
-      hint: false, hintAt: 0, x: left ? -B * .3 : W + B * .3, y: rand(band.minY, band.maxY),
+      hint: false, hintAt: 0, x: left ? -G.B * .3 : G.W + G.B * .3, y: rand(band.minY, band.maxY),
       heading: left ? rand(-.4, .4) : Math.PI + rand(-.4, .4), turn: 0, t: rand(0, 9), wob: rand(0, 6.3),
       state: "fly", entered: false, fleeT: 0, deg: 0, tw: null, spdK: rand(.85, 1.15), bump: 0,
       voice: sfx.voice("butterfly"), vl: -1, vp: 9, vr: 0 };
@@ -504,13 +397,13 @@ import { initNews } from "./ui/news";
   const bfFree = () => bugs.filter(b => (b.state === "fly" || b.state === "flee") && !b.leaving);
   function bfLeave(b) {
     b.state = "flee"; b.fleeT = 99; b.leaving = true; b.entered = false;
-    b.heading = b.target = b.x < W / 2 ? Math.PI : 0; b.rest = false; b.hint = false; b.flee = true;
+    b.heading = b.target = b.x < G.W / 2 ? Math.PI : 0; b.rest = false; b.hint = false; b.flee = true;
   }
   // Every flower that still needs butterflies gets at least one of its colour in the air, never more than it still needs;
   // the rest are colours with no flower (a full flower's colour stops coming, so it never turns "wrong").
   // bfRefill only sends extras away; new ones fly in one at a time from bfStep
   function bfRefill() {
-    if (gameOver || !running || !bfFlowers.length) return;
+    if (G.gameOver || !G.running || !bfFlowers.length) return;
     const want = LV().flies, others = bfSet.all.filter(c => !bfSet.flowers.includes(c));
     for (const k of bfSet.flowers) {   // no more of a colour in the air than its flower still needs (none once it has gone)
       const fl = bfFlowers.find(x => x.k === k);
@@ -534,13 +427,13 @@ import { initNews } from "./ui/news";
   }
   // Butterflies arrive one by one, never all at once, and the sky never holds more than the level allows
   function bfSpawnStep(dt) {
-    if (gameOver || !running || !bfFlowers.length || (bfSpawnT -= dt) > 0) return;
+    if (G.gameOver || !G.running || !bfFlowers.length || (bfSpawnT -= dt) > 0) return;
     const inAir = bugs.filter(b => b.state === "fly" || b.state === "flee").length;
     const k = inAir < LV().flies ? bfNextKind() : null;
     if (k) { bfSpawn(k); bfSpawnT = rand(1, 1.8); } else bfSpawnT = .25;
   }
   function bfStep(dt) {
-    const band = bfBand(), sk = clamp(MIN / 700, .7, 1.2), speed = LV().speed;
+    const band = bfBand(), sk = clamp(G.MIN / 700, .7, 1.2), speed = LV().speed;
     bfSpawnStep(dt);
     bfCarries.slice().forEach(c => bfCarryStep(c, dt));
     for (const b of bugs) {
@@ -552,10 +445,10 @@ import { initNews } from "./ui/news";
           b.turn = rand(1.2, 2.6);
         }
         b.heading += clamp(angDiff(b.target, b.heading), -1.8 * dt, 1.8 * dt);
-        const sp = b.leaving ? Math.max(speed * sk * 5, MIN * .6)   // leaving ones clear the screen quickly
+        const sp = b.leaving ? Math.max(speed * sk * 5, G.MIN * .6)   // leaving ones clear the screen quickly
           : speed * sk * b.spdK * (b.state === "flee" ? 3.4 : 1);
         b.x += Math.cos(b.heading) * sp * dt;
-        b.y += Math.sin(b.heading) * sp * dt + Math.cos(b.t * 4.2 + b.wob) * B * .55 * dt;   // gentle up-and-down flutter
+        b.y += Math.sin(b.heading) * sp * dt + Math.cos(b.t * 4.2 + b.wob) * G.B * .55 * dt;   // gentle up-and-down flutter
         if (!b.entered) { if (!b.leaving && b.x > band.minX && b.x < band.maxX) b.entered = true; }
         else {
           if (b.x < band.minX || b.x > band.maxX) { b.x = clamp(b.x, band.minX, band.maxX); b.heading = Math.PI - b.heading; b.target = b.heading; }
@@ -563,7 +456,7 @@ import { initNews } from "./ui/news";
         }
         const lean = clamp(angDiff(b.heading, -Math.PI / 2), -.6, .6) * 180 / Math.PI;
         b.deg += (lean - b.deg) * Math.min(1, dt * 3);
-        if (b.leaving && (b.x < -B || b.x > W + B || b.y < -B)) b.gone = true;
+        if (b.leaving && (b.x < -G.B || b.x > G.W + G.B || b.y < -G.B)) b.gone = true;
       } else if (b.state === "toFlower") {
         b.deg += -b.deg * Math.min(1, dt * 4);   // moved by its carry, below
       } else if (b.state === "rest") {
@@ -573,7 +466,7 @@ import { initNews } from "./ui/news";
     bfCollide(dt);
     if (bugs.some(b => b.gone)) bugs = bugs.filter(b => { if (b.gone && b.voice) b.voice.stop(); return !b.gone; });
     if (bfOnClear && !bugs.length) { const fn = bfOnClear; bfOnClear = null; fn(); }
-    if (bfFlowers.length && running) {
+    if (bfFlowers.length && G.running) {
       bfHintT += dt;
       if (bfHintT > BF_HINT_AFTER) {
         const ks = bfOpen().map(fl => fl.k);
@@ -602,7 +495,7 @@ import { initNews } from "./ui/news";
   const SWING = .16, CARRY = .6, RELEASE = .5;
   const BAG_SPOTS = [[0, 0], [-.3, -.14], [.3, -.14], [0, -.32]];   // where each one sits in the bag, in hoop radii
   function bfCatch(list, fl) {
-    const art = NET_ART.butterfly, k = NET_R / art.r;
+    const art = NET_ART.butterfly, k = G.NET_R / art.r;
     const net = document.createElement("div");
     net.className = "net carry"; net.innerHTML = art.svg;
     net.style.transformOrigin = `${art.hx / 2}% ${art.hy / 2}%`;
@@ -612,8 +505,8 @@ import { initNews } from "./ui/news";
     const bag = { x: -4 * k, y: 52 * k };   // middle of the cloth bag, below the hoop
     const end = { x: cx - bag.x, y: cy - bag.y };   // hoop where the bag holds them
     const c = { fl, net, bag, t: 0, out: false, members: [],
-      start: { x: end.x + NET_R * .35, y: cy + NET_R * 1.25 }, end };   // comes up from below and sweeps through
-    const small = B * (list.length > 1 ? .5 : .6);   // small enough to sit inside the bag
+      start: { x: end.x + G.NET_R * .35, y: cy + G.NET_R * 1.25 }, end };   // comes up from below and sweeps through
+    const small = G.B * (list.length > 1 ? .5 : .6);   // small enough to sit inside the bag
     list.forEach((b, i) => {
       const j = fl.bugs.length;
       fl.bugs.push(b);
@@ -633,7 +526,7 @@ import { initNews } from "./ui/news";
   }
   function bfCarryStep(c, dt) {
     c.t += dt;
-    const t = c.t, top = bfSlot(c.fl, 0), above = { x: top.x + B * .15, y: top.y - B * 1.1 };
+    const t = c.t, top = bfSlot(c.fl, 0), above = { x: top.x + G.B * .15, y: top.y - G.B * 1.1 };
     let h, rot = 0;
     if (t < SWING) {   // quick upward scoop; the butterflies drop into the bag as the hoop passes
       const u = t / SWING;
@@ -642,7 +535,7 @@ import { initNews } from "./ui/news";
       c.net.style.opacity = Math.min(1, u * 3);
     } else if (t < SWING + CARRY) {   // keeps its upward momentum, then arcs over to the flower and slows down
       const u = (t - SWING) / CARRY, e = Math.sin(u * Math.PI / 2), p = c.end;
-      const q = { x: p.x + (above.x - p.x) * .35, y: Math.min(p.y, above.y) - NET_R * 1.2 };
+      const q = { x: p.x + (above.x - p.x) * .35, y: Math.min(p.y, above.y) - G.NET_R * 1.2 };
       h = { x: (1 - e) ** 2 * p.x + 2 * (1 - e) * e * q.x + e * e * above.x,
             y: (1 - e) ** 2 * p.y + 2 * (1 - e) * e * q.y + e * e * above.y };
       rot = -6 * (1 - e);
@@ -652,14 +545,14 @@ import { initNews } from "./ui/news";
       if (!c.out) {
         c.out = true;
         c.net.animate([{ rotate: "0deg", opacity: 1 }, { rotate: "30deg", opacity: 0 }], { duration: RELEASE * 1000, easing: "ease-in", fill: "forwards" });
-        c.members.forEach(m => { m.b.flee = false; bugSize(m.b, B * .9); });
+        c.members.forEach(m => { m.b.flee = false; bugSize(m.b, G.B * .9); });
       }
     }
     if (!c.out) c.net.style.rotate = rot + "deg";
     placeNet(c.net, h.x, h.y);
     const u = c.out ? Math.min(1, (t - SWING - CARRY) / RELEASE) : 0, e = 1 - Math.pow(1 - u, 3);
     for (const m of c.members) {
-      const b = m.b, g = { x: h.x + c.bag.x + m.off[0] * NET_R, y: h.y + c.bag.y + m.off[1] * NET_R };
+      const b = m.b, g = { x: h.x + c.bag.x + m.off[0] * G.NET_R, y: h.y + c.bag.y + m.off[1] * G.NET_R };
       if (t < SWING) {
         const w = clamp((t / SWING - .25) / .75, 0, 1), s = w * w * (3 - 2 * w);
         b.x = m.x0 + (g.x - m.x0) * s; b.y = m.y0 + (g.y - m.y0) * s;
@@ -667,7 +560,7 @@ import { initNews } from "./ui/news";
         b.x = g.x + Math.sin(t * 22 + m.j) * 2; b.y = g.y;
       } else {
         const slot = bfSlot(c.fl, m.j);
-        b.x = g.x + (slot.x - g.x) * e; b.y = g.y + (slot.y - g.y) * e - Math.sin(Math.PI * u) * B * .35;
+        b.x = g.x + (slot.x - g.x) * e; b.y = g.y + (slot.y - g.y) * e - Math.sin(Math.PI * u) * G.B * .35;
       }
     }
     if (u >= 1) {
@@ -689,10 +582,10 @@ import { initNews } from "./ui/news";
   function bfWhenClear(fn) { if (bugs.length) bfOnClear = fn; else fn(); }
   // Waits, holding through a pause, and gives up if the game was left or restarted meanwhile
   function bfLater(fn, ms) {
-    const g = gen;
+    const g = G.gen;
     setTimeout(function go() {
-      if (g !== gen || gameOver) return;
-      if (paused) { resumeQueue.push(go); return; }
+      if (g !== G.gen || G.gameOver) return;
+      if (G.paused) { G.resumeQueue.push(go); return; }
       fn();
     }, ms);
   }
@@ -710,9 +603,9 @@ import { initNews } from "./ui/news";
   function bfFlowerFull(fl) {
     fl.done = true;
     fl.current = false; fl.doneAt = fl.t;
-    const h = bfHead(fl); burst(h.x, h.y, F * .6);
+    const h = bfHead(fl); burst(h.x, h.y, G.F * .6);
     sfx.bfDone();
-    caughtInLevel++;
+    G.caughtInLevel++;
     renderStars(true);
     if (bfFlowers.every(x => x.done)) { bfPartDone(); return; }
     bfFlowers = bfFlowers.filter(x => x !== fl);
@@ -727,13 +620,13 @@ import { initNews } from "./ui/news";
     bfFlyAway();
     bfLater(() => {
       done.forEach((fl, i) => bfWilt(fl, i ? null : () => {
-        const up = caughtInLevel >= LV().goal;
-        if (up && level >= (bfPick ? BF_LEVELS : BF_EASY).length - 1) { finish(); return; }
-        const g = gen;
+        const up = G.caughtInLevel >= LV().goal;
+        if (up && G.level >= (G.bfPick ? BF_LEVELS : BF_EASY).length - 1) { finish(); return; }
+        const g = G.gen;
         bfWhenClear(() => {
-          if (g !== gen || gameOver) return;
+          if (g !== G.gen || G.gameOver) return;
           if (!up) { bfLater(bfNewPart, 350); return; }
-          level++; caughtInLevel = 0;
+          G.level++; G.caughtInLevel = 0;
           bfSet = bfPickSet();   // before the banner, so its mini butterflies show the first part's colours
           levelUp();
           bfLater(bfNewPart, 2100);
@@ -755,7 +648,7 @@ import { initNews } from "./ui/news";
   }
   function bfTap(px, py) {
     const dist = b => Math.hypot(b.x - px, b.y - py);
-    const near = bfFree().filter(b => dist(b) < NET_R + B * .35).sort((a, b) => dist(a) - dist(b));
+    const near = bfFree().filter(b => dist(b) < G.NET_R + G.B * .35).sort((a, b) => dist(a) - dist(b));
     if (!near.length) return false;
     const home = b => bfFlowers.find(fl => fl.k === b.k && bfNeed(fl) > 0);
     const first = near.find(home);
@@ -778,22 +671,6 @@ import { initNews } from "./ui/news";
   }
 
   // ================= Feed the ants =================
-  const ANT_LEVELS = [
-    { speed: 140, goal: 3, foods: 1, flies: 2 },
-    { speed: 150, goal: 4, foods: 2, flies: 2 },
-    { speed: 160, goal: 5, foods: 3, flies: 2 },
-    { speed: 170, goal: 6, foods: 4, flies: 2 },
-    { speed: 180, goal: 6, foods: 5, flies: 2 },
-  ];
-  // What does the ant want: ants wait with a wish, the child taps that food in the bar. A star for each group fed (goal = groups)
-  const ANT_PICK_LEVELS = [
-    { speed: 140, goal: 3, foods: 1, ants: 1, flies: 2 },
-    { speed: 150, goal: 3, foods: 2, ants: 2, flies: 2 },
-    { speed: 160, goal: 3, foods: 3, ants: 2, flies: 2 },
-    { speed: 170, goal: 3, foods: 4, ants: 3, flies: 2 },
-    { speed: 180, goal: 4, foods: 5, ants: 3, flies: 2 },
-  ];
-  const antLevels = () => antPick ? ANT_PICK_LEVELS : ANT_LEVELS;
   const ANT_MAX_FOOD = 2, ANT_PEEK_AFTER = 6, ANT_HUNGRY_AFTER = 12;
   // Odds of this level's food, then each earlier one; with fewer foods the same weights are shared among those there are
   const ANT_ODDS = [50, 25, 15, 10, 5];
@@ -811,15 +688,6 @@ import { initNews } from "./ui/news";
   // ================= Search =================
   // A garden picture with things hidden in it (src/find/scene.ts); the strip at the top asks for one thing at a time,
   // with a big number for how many of it still hide in the picture (one to `many`). Anything else shakes, even what is asked next.
-  // Later levels hide more, smaller things, and from level 4 one kind comes in several colours, so the colour matters
-  // Each level is three rounds in its picture; a round's star comes once everything asked for is found
-  const FIND_LEVELS = [
-    { goal: 3, find: 3, things: 4, many: 1, colors: false, size: 1.7, flies: 3 },
-    { goal: 3, find: 3, things: 5, many: 2, colors: false, size: 1.5, flies: 3 },
-    { goal: 3, find: 4, things: 7, many: 2, colors: false, size: 1.35, flies: 3 },
-    { goal: 3, find: 4, things: 8, many: 3, colors: true, size: 1.25, flies: 3 },
-    { goal: 3, find: 5, things: 9, many: 3, colors: true, size: 1.15, flies: 3 },
-  ];
   const FIND_HINT = 10, FIND_HINT_AGAIN = 4;
   // Every picture there is to find, by kind; a kind with several pictures comes in colours
   const FIND_KINDS = [
@@ -846,7 +714,7 @@ import { initNews } from "./ui/news";
     }
     return out;
   }
-  const findUnit = () => Math.min(W, H);
+  const findUnit = () => Math.min(G.W, G.H);
   const findStripH = () => findUnit() * .15;
   // Pictures to hide: one random colour per kind in the first levels; later one kind in two or three colours as well
   // Only as many of each sort as the picture has places for (a forest has few spots for food, a picnic many)
@@ -878,7 +746,7 @@ import { initNews } from "./ui/news";
   }
   function findLayout(wait = .5) {   // the strip comes after the level banner has gone
     findSeed = (Math.random() * 1e9) | 0; findSel = -1; findBusy = true;
-    const scene = buildScene(W, H, findSeed, TOP_PAD + findStripH(), level), pick = findPick3(scene.spots);
+    const scene = buildScene(G.W, G.H, findSeed, G.TOP_PAD + findStripH(), G.level), pick = findPick3(scene.spots);
     findThings = pick.things.map(o => ({ ...o, spot: null, wanted: false, found: false }));
     findSeat(scene.spots);
     findThings = findThings.filter(t => t.spot);
@@ -902,8 +770,8 @@ import { initNews } from "./ui/news";
     if (calm.matches || !now) return;
     const bar = document.createElement("i"); bar.className = "fbar";
     findGround.prepend(old); findGround.append(bar);
-    const g = Math.round(Math.min(26, Math.max(14, W * .022))), d = document.documentElement.dir === "rtl" ? 1 : -1;
-    const o = { duration: 750, easing: "cubic-bezier(.65,0,.35,1)" }, go = d * (W + g), x0 = d > 0 ? -g : W;   // a wooden bar between the two
+    const g = Math.round(Math.min(26, Math.max(14, G.W * .022))), d = document.documentElement.dir === "rtl" ? 1 : -1;
+    const o = { duration: 750, easing: "cubic-bezier(.65,0,.35,1)" }, go = d * (G.W + g), x0 = d > 0 ? -g : G.W;   // a wooden bar between the two
     bar.style.width = g + "px";
     const done = () => { old.remove(); bar.remove(); };
     old.animate([{ transform: "translateX(0)" }, { transform: `translateX(${go}px)` }], o).finished.then(done, done);
@@ -923,7 +791,7 @@ import { initNews } from "./ui/news";
   }
   // Draws the picture for this screen, each thing in its hiding place
   function findDraw() {
-    const k = findUnit(), scene = buildScene(W, H, findSeed, TOP_PAD + findStripH(), level), byId = new Map(scene.spots.map(s => [s.id, s]));
+    const k = findUnit(), scene = buildScene(G.W, G.H, findSeed, G.TOP_PAD + findStripH(), G.level), byId = new Map(scene.spots.map(s => [s.id, s]));
     findSeat(scene.spots);   // a place under the strip on this screen moves its thing to another
     findDecos = scene.decos;
     let mid = "";
@@ -936,9 +804,9 @@ import { initNews } from "./ui/news";
       mid += `<g class="fthing${t.found ? " found" : ""}" data-i="${i}">${shadow}<g class="fbody"><g transform="rotate(${s.angle} ${s.x.toFixed(1)} ${s.y.toFixed(1)})">${t.svg().replace("<svg", `<svg x="${(s.x - z / 2).toFixed(1)}" y="${(s.y - z / 2).toFixed(1)}" width="${z.toFixed(1)}" height="${z.toFixed(1)}"`)}</g></g>` +
         `<circle class="fring" cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${(z * .66).toFixed(1)}"/></g>`;
     });
-    findGround.innerHTML = `<svg class="fscene" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><g>${scene.back}</g><g>${mid}</g><g class="ffront">${scene.front}</g></svg>`;
+    findGround.innerHTML = `<svg class="fscene" viewBox="0 0 ${G.W} ${G.H}" width="${G.W}" height="${G.H}" aria-hidden="true"><g>${scene.back}</g><g>${mid}</g><g class="ffront">${scene.front}</g></svg>`;
     findThings.forEach((t, i) => { t.el = t.found ? null : findGround.querySelector(`.fthing[data-i="${i}"]`); });
-    findList.style.top = TOP_PAD + "px";
+    findList.style.top = G.TOP_PAD + "px";
     findList.style.setProperty("--z", findStripH() + "px");
     findStrip();
     findThings.forEach((t, i) => t.el?.classList.toggle("sel", i === findSel));
@@ -963,7 +831,7 @@ import { initNews } from "./ui/news";
     findClock += dt;
     const due = findLater.filter(l => l.at <= findClock);
     if (due.length) { findLater = findLater.filter(l => l.at > findClock); due.forEach(l => l.fn()); }
-    if (findBusy || gameOver) return;
+    if (findBusy || G.gameOver) return;
     findWait += dt;
     if (findWait >= findNextHint) {   // one wanted thing wiggles where it hides, and its picture in the strip
       findNextHint += FIND_HINT_AGAIN;
@@ -978,7 +846,7 @@ import { initNews } from "./ui/news";
   // flower, plate, stone or other decoration shows the usual mistake, a tap on grass, sky, a tree or water nothing.
   // A wanted thing counts even under one that isn't, and two wanted ones in one tap are a double
   function findTap(px, py) {
-    if (!running || paused || gameOver || findBusy) return;
+    if (!G.running || G.paused || G.gameOver || findBusy) return;
     const near = findThings.filter(t => t.el && Math.hypot(t.x - px, t.y - py) < t.z * .75);
     const good = near.filter(t => t.wanted);
     if (good.length) {
@@ -993,7 +861,7 @@ import { initNews } from "./ui/news";
     }
   }
   function findPick(t) {
-    if (!running || paused || gameOver || findBusy || t.found) return;
+    if (!G.running || G.paused || G.gameOver || findBusy || t.found) return;
     findWait = 0; findNextHint = FIND_HINT;
     if (!t.wanted) {
       t.el.classList.remove("no", "hint"); void t.el.getBBox(); t.el.classList.add("no");
@@ -1022,10 +890,10 @@ import { initNews } from "./ui/news";
       return;
     }
     // everything asked for is found: a star, then the next round or level
-    findAfter(.5, () => { sfx.antHome(); caughtInLevel++; renderStars(true); });
-    if (caughtInLevel + 1 < LV().goal) { findAfter(1.3, () => findLayout(.9)); return; }
-    if (level >= FIND_LEVELS.length - 1) { findAfter(1.2, () => finish()); return; }
-    findAfter(1.5, () => { level++; caughtInLevel = 0; findLayout(1.8); levelUp(); });
+    findAfter(.5, () => { sfx.antHome(); G.caughtInLevel++; renderStars(true); });
+    if (G.caughtInLevel + 1 < LV().goal) { findAfter(1.3, () => findLayout(.9)); return; }
+    if (G.level >= FIND_LEVELS.length - 1) { findAfter(1.2, () => finish()); return; }
+    findAfter(1.5, () => { G.level++; G.caughtInLevel = 0; findLayout(1.8); levelUp(); });
   }
   // Keyboard: left and right walk over the things in reading order, Space or Enter picks
   function findSelect(step) {
@@ -1073,31 +941,31 @@ import { initNews } from "./ui/news";
     menuCard.classList.toggle("side", shelves && innerWidth > innerHeight * 1.15);   // shelves beside the title on wide screens
   }
 
-  let ants = [], foods = [], A = 90, antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null, antWas = null;
+  let ants = [], foods = [], antHill = { x: 0, y: 0 }, antG = { top: 0, bot: 0 }, antHillEl = null, antGroundEl = null, antWas = null;
   let antIdle = 0, antPeeked = false, antPeekEls = null, antWish = -1, antBar = null, antSel = -1, antQueue = [], antClock = 0, antNextOut = 0;
   const antScale = y => .82 + .28 * clamp((y - antG.top) / Math.max(1, antG.bot - antG.top), 0, 1);
   function antMeasure() {
-    A = S * 1.3;
-    glass.style.setProperty("--a", A + "px");
-    antG = { top: Math.max(TOP_PAD + A, H * .56), bot: H - A * .3 };
-    const grow = 1 + (MODE === "ants" ? level : 0) * .08, hw = A * 2.1 * grow, hh = A * .95 * grow, base = antG.top + hh * .8;
-    const rtl = document.documentElement.dir === "rtl", x = rtl ? W - hw / 2 - A * .2 : hw / 2 + A * .2;
-    antHill = antPick ? { x: -1e5, y: -1e5, w: 0, h: 0 } : { x, y: base - hh * .62, w: hw, h: hh };
-    if (antWas && (antWas.W !== W || antWas.H !== H)) antRefit(antWas);
-    antWas = { W, H, top: antG.top };
+    G.A = G.S * 1.3;
+    glass.style.setProperty("--a", G.A + "px");
+    antG = { top: Math.max(G.TOP_PAD + G.A, G.H * .56), bot: G.H - G.A * .3 };
+    const grow = 1 + (G.MODE === "ants" ? G.level : 0) * .08, hw = G.A * 2.1 * grow, hh = G.A * .95 * grow, base = antG.top + hh * .8;
+    const rtl = document.documentElement.dir === "rtl", x = rtl ? G.W - hw / 2 - G.A * .2 : hw / 2 + G.A * .2;
+    antHill = G.antPick ? { x: -1e5, y: -1e5, w: 0, h: 0 } : { x, y: base - hh * .62, w: hw, h: hh };
+    if (antWas && (antWas.W !== G.W || antWas.H !== G.H)) antRefit(antWas);
+    antWas = { W: G.W, H: G.H, top: antG.top };
     if (antHillEl) {
       antHillEl.style.width = hw + "px"; antHillEl.style.height = hh + "px";
       antHillEl.style.transform = `translate(${x - hw / 2}px,${base - hh}px)`;
     }
-    if (antGroundEl) antGroundEl.style.top = antG.top - A * .55 + "px";
+    if (antGroundEl) antGroundEl.style.top = antG.top - G.A * .55 + "px";
     if (antPeekEls) antPlacePeek();
     if (antBar) antBarSync();
     for (const a of ants) if (a.bubble) antPlaceWish(a);
   }
   // The screen turned or changed size: move everything on the ground to the same place on the new ground
   function antRefit(was) {
-    const k = (H - antG.top) / (was.H - was.top);
-    const fit = p => { if (p) { p.x *= W / was.W; p.y = antG.top + (p.y - was.top) * k; } };
+    const k = (G.H - antG.top) / (was.H - was.top);
+    const fit = p => { if (p) { p.x *= G.W / was.W; p.y = antG.top + (p.y - was.top) * k; } };
     for (const a of ants) {
       fit(a); fit(a.spot); fit(a.exit);
       if (a.state === "out" || a.state === "in") { a.x = antHill.x; a.y = antHill.y; }
@@ -1108,22 +976,22 @@ import { initNews } from "./ui/news";
   function antStart() {
     antGroundEl = document.createElement("div"); antGroundEl.className = "antground";
     flora.append(antGroundEl);
-    if (!antPick) {
+    if (!G.antPick) {
       antHillEl = document.createElement("div"); antHillEl.className = "anthill"; antHillEl.innerHTML = `<div class="in">${HILL_SVG}</div>`;
       flora.append(antHillEl);
     }
     antIdle = 0; antPeeked = false;
     antMeasure();
-    const gTop = antG.top - A * .55, gH = H * 1.04 - gTop;
+    const gTop = antG.top - G.A * .55, gH = G.H * 1.04 - gTop;
     const hill = Array.from({ length: 5 }, (_, i) => ({ x: antHill.x + (i - 2) * antHill.w * .25, y: antHill.y + antHill.h * .3 }));   // keeps grass off the hill
-    spread(12, { x0: W * .04, x1: W * .96, y0: antG.top - A * .15, y1: H - A * .15 }, Math.max(A * 1.1, Math.min(W, H) * .16), hill).forEach(({ x, y }, n) => {
+    spread(12, { x0: G.W * .04, x1: G.W * .96, y0: antG.top - G.A * .15, y1: G.H - G.A * .15 }, Math.max(G.A * 1.1, Math.min(G.W, G.H) * .16), hill).forEach(({ x, y }, n) => {
       const t = document.createElement("i");
       t.className = n % 5 === 4 ? "tuft bloom" : "tuft";
-      t.style.left = (x + W * .1) / (W * 1.2) * 100 + "%"; t.style.top = (y - gTop) / gH * 100 + "%";
+      t.style.left = (x + G.W * .1) / (G.W * 1.2) * 100 + "%"; t.style.top = (y - gTop) / gH * 100 + "%";
       t.style.setProperty("--k", rand(.75, 1.3).toFixed(2));
       antGroundEl.appendChild(t);
     });
-    if (antPick) { antNextOut = .4; antBarSync(); }
+    if (G.antPick) { antNextOut = .4; antBarSync(); }
   }
   function antClear() {
     antHidePeek();
@@ -1137,7 +1005,7 @@ import { initNews } from "./ui/news";
   let antSet = null, antWants = [], antAsked = new Map(), antAskN = 0;
   function antKinds(fresh = false) {
     const n = LV().foods;
-    if (!antPick) return [...Array(n).keys()];
+    if (!G.antPick) return [...Array(n).keys()];
     if (fresh || !antSet || antSet.length !== n) {
       const m = Math.min(LV().ants, n);
       antWants = shuffle([...FOODS.keys()]).sort((a, b) => (antAsked.get(a) ?? -1) - (antAsked.get(b) ?? -1)).slice(0, Math.max(1, m));
@@ -1154,24 +1022,24 @@ import { initNews } from "./ui/news";
   }
   function antTap(px, py) {
     let max = ANT_MAX_FOOD;
-    if (level === antLevels().length - 1) max = Math.min(max, LV().goal - caughtInLevel);
-    if (foods.length >= max) { burst(px, py, S * .35); return null; }
+    if (G.level === antLevels().length - 1) max = Math.min(max, LV().goal - G.caughtInLevel);
+    if (foods.length >= max) { burst(px, py, G.S * .35); return null; }
     antIdle = 0; antPeeked = false; antHidePeek();
-    let x = clamp(px, A * .5, W - A * .5);
-    const y = clamp(py + A * 1.2, antG.top, antG.bot), dx = x - antHill.x, dy = (y - antHill.y) / .55;
+    let x = clamp(px, G.A * .5, G.W - G.A * .5);
+    const y = clamp(py + G.A * 1.2, antG.top, antG.bot), dx = x - antHill.x, dy = (y - antHill.y) / .55;
     if (Math.hypot(dx, dy) < antHill.w * .45) x = antHill.x + (dx < 0 ? -1 : 1) * antHill.w * .55;
-    const k = antScale(y), fall = Math.max(0, (y - py) / k - A * .25);
+    const k = antScale(y), fall = Math.max(0, (y - py) / k - G.A * .25);
     const f = { x, y, kind: antWish >= 0 ? antWish : antPickFood(), t: 0, ant: null, carried: false,
       fall: { dx: (px - x) / k, dy: -fall, dur: (240 + fall * .5) / 1000 },   // from the hand, after a moment; lands in antStep
       landedAt: -1, bitten: false, bob: false, bobT: 0 };
     antWish = -1;
     foods.push(f);
-    return { x: px, y: y - k * (fall + A * .25) };
+    return { x: px, y: y - k * (fall + G.A * .25) };
   }
   // Just off the screen edge nearest to a point on the ground: left, right or bottom
   function antEdge(x, y) {
-    const off = A * 1.2, d = [x, W - x, (H - y) * 1.4], m = Math.min(...d);
-    return m === d[0] ? { x: -off, y } : m === d[1] ? { x: W + off, y } : { x, y: H + off };
+    const off = G.A * 1.2, d = [x, G.W - x, (G.H - y) * 1.4], m = Math.min(...d);
+    return m === d[0] ? { x: -off, y } : m === d[1] ? { x: G.W + off, y } : { x, y: G.H + off };
   }
   // A group walks in from the side where reading starts and stands in one column, one under another, each wishing
   // for a different food; the next group comes only once this one has left
@@ -1180,12 +1048,12 @@ import { initNews } from "./ui/news";
     antKinds(true);
     const kinds = shuffle([...antWants]);
     antBarSync();
-    const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .25, TOP_PAD + A * 1.9)), bot = antG.bot - A * .1;
-    const gap = n > 1 ? Math.min(A * 1.25, (bot - top) / (n - 1)) : 0, y0 = (top + bot) / 2 - gap * (n - 1) / 2;
-    const rtl = document.documentElement.dir === "rtl", off = clamp(W * .28, A * 1.3, W / 2 - A * .4), x = rtl ? W - off : off;   // toward the side reading starts from
+    const top = Math.min(antG.bot - G.A * .1, Math.max(antG.top + G.A * .25, G.TOP_PAD + G.A * 1.9)), bot = antG.bot - G.A * .1;
+    const gap = n > 1 ? Math.min(G.A * 1.25, (bot - top) / (n - 1)) : 0, y0 = (top + bot) / 2 - gap * (n - 1) / 2;
+    const rtl = document.documentElement.dir === "rtl", off = clamp(G.W * .28, G.A * 1.3, G.W / 2 - G.A * .4), x = rtl ? G.W - off : off;   // toward the side reading starts from
     for (let i = 0; i < n; i++) {
       const y = y0 + i * gap;
-      antQueue.push({ spot: { x, y }, want: kinds[i % kinds.length], from: { x: rtl ? W + A * 1.2 : -A * 1.2, y } });
+      antQueue.push({ spot: { x, y }, want: kinds[i % kinds.length], from: { x: rtl ? G.W + G.A * 1.2 : -G.A * 1.2, y } });
     }
   }
   function antAsk({ spot, want, from }) {
@@ -1203,8 +1071,8 @@ import { initNews } from "./ui/news";
     sfx.antPeek();
   }
   function antPlaceWish(a) {
-    const side = a.face > 0 ? (a.x < W - A * 1.6 ? 1 : -1) : (a.x > A * 1.6 ? -1 : 1);   // beside its head, the way it faces
-    a.bubble.style.transform = `translate(${a.x + side * A * .45 - (side < 0 ? A * .8 : 0)}px,${a.y - A * 1.45}px)`;
+    const side = a.face > 0 ? (a.x < G.W - G.A * 1.6 ? 1 : -1) : (a.x > G.A * 1.6 ? -1 : 1);   // beside its head, the way it faces
+    a.bubble.style.transform = `translate(${a.x + side * G.A * .45 - (side < 0 ? G.A * .8 : 0)}px,${a.y - G.A * 1.45}px)`;
     a.bubble.classList.toggle("left", side < 0);
   }
   function antBarSync() {
@@ -1224,7 +1092,7 @@ import { initNews } from "./ui/news";
       for (const b of antBar.children) b.addEventListener("click", e => { if (e.detail === 0) antFeed(+b.dataset.k, b); });   // Enter or Space on a focused food
       if (antSel >= 0) antSelect(antSel);
     }
-    antBar.style.top = TOP_PAD + "px";
+    antBar.style.top = G.TOP_PAD + "px";
   }
   function antSelect(i) {
     const n = antBar.children.length;
@@ -1232,12 +1100,12 @@ import { initNews } from "./ui/news";
     [...antBar.children].forEach((b, k) => b.classList.toggle("sel", k === antSel));
   }
   function antFeed(kind, btn) {
-    if (!running || paused || gameOver || antBar.classList.contains("off")) return;
+    if (!G.running || G.paused || G.gameOver || antBar.classList.contains("off")) return;
     const a = ants.filter(o => o.state === "ask" && !o.promised && o.want === kind).sort((p, q) => p.askedAt - q.askedAt)[0];
     btn.animate([{ scale: 1 }, { scale: .86 }, { scale: 1 }], { duration: 220, easing: "ease-out" });
     if (!a) {
       const r = btn.getBoundingClientRect(), g = glass.getBoundingClientRect();
-      beeAlert(r.left - g.left + r.width / 2, r.bottom - g.top + A * 1.3, "antNo");
+      beeAlert(r.left - g.left + r.width / 2, r.bottom - g.top + G.A * 1.3, "antNo");
       for (const o of ants) if (o.state === "ask") o.bubble?.querySelector(".thought").animate(   // the wishes shake no; the ants keep still
         [{ translate: "0" }, { translate: "-10% 0" }, { translate: "9% 0" }, { translate: "-6% 0" }, { translate: "3% 0" }, { translate: "0" }], { duration: 450, easing: "ease-out" });
       miss.sayNow();
@@ -1247,17 +1115,17 @@ import { initNews } from "./ui/news";
     if (!ants.some(o => o.state === "ask" && !o.promised)) antBar.classList.add("off");
     // Thrown from its button in a small arc to a free spot anywhere on the ground; the ant walks over once it lands
     let x = 0, y = 0;
-    const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .2, TOP_PAD + A * 2.2));
+    const top = Math.min(antG.bot - G.A * .1, Math.max(antG.top + G.A * .2, G.TOP_PAD + G.A * 2.2));
     for (let i = 0; i < 40; i++) {
-      x = rand(A * .8, W - A * .8); y = rand(top, antG.bot - A * .1);
-      if (Math.hypot(x - a.x, y - a.y) < A * 1.3) continue;
+      x = rand(G.A * .8, G.W - G.A * .8); y = rand(top, antG.bot - G.A * .1);
+      if (Math.hypot(x - a.x, y - a.y) < G.A * 1.3) continue;
       const nearHill = Math.abs(x - antHill.x) < antHill.w * .7 && y < antHill.y + antHill.h * 1.1;
-      if (!nearHill && !ants.some(o => Math.hypot(o.x - x, o.y - y) < A * 1.1) && !foods.some(o => Math.hypot(o.x - x, o.y - y) < A)) break;
+      if (!nearHill && !ants.some(o => Math.hypot(o.x - x, o.y - y) < G.A * 1.1) && !foods.some(o => Math.hypot(o.x - x, o.y - y) < G.A)) break;
     }
     const r = btn.getBoundingClientRect(), g = glass.getBoundingClientRect(), k = antScale(y);
-    const dx = (r.left - g.left + r.width / 2 - x) / k, dy = (r.top - g.top + r.height / 2 + A * .25 - y) / k;
+    const dx = (r.left - g.left + r.width / 2 - x) / k, dy = (r.top - g.top + r.height / 2 + G.A * .25 - y) / k;
     foods.push({ x, y, kind, t: 0, ant: null, carried: false, forAnt: a,
-      fall: { dx, dy, dur: .45 + Math.hypot(dx, dy) * k / Math.max(W, H) * .5, wait: 0, arc: A * .9 / k }, landedAt: -1, bitten: false, bob: false, bobT: 0 });
+      fall: { dx, dy, dur: .45 + Math.hypot(dx, dy) * k / Math.max(G.W, G.H) * .5, wait: 0, arc: G.A * .9 / k }, landedAt: -1, bitten: false, bob: false, bobT: 0 });
     sfx.swoosh();
   }
   function antTake(f) {
@@ -1266,7 +1134,7 @@ import { initNews } from "./ui/news";
     a.food = f; f.ant = a; a.state = "walk"; a.tilt = 0; a.face = f.x < a.x ? -1 : 1; antSetPose(a, "walk");
   }
   function antSend(f) {
-    if (gameOver || !running) return;
+    if (G.gameOver || !G.running) return;
     antQueue.push(f);
   }
   function antEmerge(f) {
@@ -1280,11 +1148,11 @@ import { initNews } from "./ui/news";
     if (a.food) a.food.bob = !!a.food.carried && pose === "walk";
   };
   function antStep(dt) {
-    const sp = LV().speed * clamp(MIN / 700, .7, 1.2);
+    const sp = LV().speed * clamp(G.MIN / 700, .7, 1.2);
     antClock += dt;
     const holeBusy = () => ants.some(a => a.state === "out" || a.state === "in");
-    if (!antPick && antQueue.length && running && !holeBusy() && antClock >= antNextOut) { antEmerge(antQueue.shift()); antNextOut = antClock + ANT_GAP; }
-    if (antPick && running && !gameOver && antClock >= antNextOut) {
+    if (!G.antPick && antQueue.length && G.running && !holeBusy() && antClock >= antNextOut) { antEmerge(antQueue.shift()); antNextOut = antClock + ANT_GAP; }
+    if (G.antPick && G.running && !G.gameOver && antClock >= antNextOut) {
       if (!ants.length && !antQueue.length) { antGroup(); antNextOut = antClock + .8; }
       else if (antQueue.length) { antAsk(antQueue.shift()); antNextOut = antClock + .55; }
     }
@@ -1307,12 +1175,12 @@ import { initNews } from "./ui/news";
         if (a.state === "wait") {
           if (!holeBusy()) { a.state = "home"; antSetPose(a, "walk"); }
         } else {
-          const to = a.state !== "walk" ? a.exit ?? antHill : f ? { x: f.x - a.face * A * .36, y: f.y } : a.spot, tx = to.x, ty = to.y;
-          const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), step = sp * antScale(a.y) * dt * (antPick ? 1.6 : 1);
+          const to = a.state !== "walk" ? a.exit ?? antHill : f ? { x: f.x - a.face * G.A * .36, y: f.y } : a.spot, tx = to.x, ty = to.y;
+          const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), step = sp * antScale(a.y) * dt * (G.antPick ? 1.6 : 1);
           if (a.goal !== a.state) { a.goal = a.state; a.best = d; a.stuck = 0; }
           if (d < a.best - 2) { a.best = d; a.stuck = 0; }
           else if ((a.stuck += dt) > 1.2) { a.ghost = 1.5; a.stuck = 0; a.best = d; }
-          if (a.state === "home" && !a.exit && d < A * .9 && holeBusy()) { a.state = "wait"; a.tilt = 0; antSetPose(a, "sniff"); }
+          if (a.state === "home" && !a.exit && d < G.A * .9 && holeBusy()) { a.state = "wait"; a.tilt = 0; antSetPose(a, "sniff"); }
           else if (d <= step) {
             a.x = tx; a.y = ty; a.tilt = 0; a.t = 0;
             if (a.state === "walk" && !f) { a.state = "ask"; antSetPose(a, null); antShowWish(a); }
@@ -1331,11 +1199,11 @@ import { initNews } from "./ui/news";
       } else if (a.state === "chew" && a.t >= ANT_CHEW) {
         f.carried = true;
         a.state = "home"; a.t = 0; antSetPose(a, "walk");
-        if (antPick) {
+        if (G.antPick) {
           a.exit = antEdge(a.x, a.y); a.fed = true;
           const last = !antQueue.length && ants.every(o => o.fed);   // the group's star comes with its last ant
-          if (last && !gameOver) antScore(a.x, a.y - A * .35);
-          else if (!gameOver) { sfx.antHome(); burst(a.x, a.y - A * .35, S * .5); }
+          if (last && !G.gameOver) antScore(a.x, a.y - G.A * .35);
+          else if (!G.gameOver) { sfx.antHome(); burst(a.x, a.y - G.A * .35, G.S * .5); }
         }
         const to = a.exit ?? antHill;
         a.face = to.x < a.x ? -1 : 1;
@@ -1343,44 +1211,44 @@ import { initNews } from "./ui/news";
         a.s = Math.max(0, 1 - a.t / .3); if (f) f.s = a.s;
         if (a.s <= 0) { antDelivered(a); continue; }
       }
-      if (f?.carried) { f.x = a.x - a.face * A * .1; f.y = a.y - A * .43; }
+      if (f?.carried) { f.x = a.x - a.face * G.A * .1; f.y = a.y - G.A * .43; }
     }
     antCollide();
-    if (!running || paused || antPick) return;
+    if (!G.running || G.paused || G.antPick) return;
     if (foods.length || ants.length) { antIdle = 0; antPeeked = false; return; }
     if (antPeekEls) return;
     antIdle += dt;
     if (antIdle >= ANT_HUNGRY_AFTER) { antIdle = 2; antPeeked = false; antShowPeek(true); }
     else if (antIdle >= ANT_PEEK_AFTER && !antPeeked) { antPeeked = true; antShowPeek(false); }
   }
-  const offStage = o => o.x < A * .4 || o.x > W - A * .4 || o.y > antG.bot;
+  const offStage = o => o.x < G.A * .4 || o.x > G.W - G.A * .4 || o.y > antG.bot;
   function antCollide() {
     const onGround = ants.filter(a => a.state !== "out" && a.state !== "in");
     const moves = a => a.state === "walk" || a.state === "home" || a.state === "wait";
     for (let i = 0; i < onGround.length; i++) for (let j = i + 1; j < onGround.length; j++) {
-      const a = onGround[i], b = onGround[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .001, min = A * .7;
+      const a = onGround[i], b = onGround[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .001, min = G.A * .7;
       if (d >= min || a.ghost > 0 || b.ghost > 0 || offStage(a) || offStage(b)) continue;
       const wa = moves(a) ? (moves(b) ? .5 : 1) : 0, wb = moves(b) ? (moves(a) ? .5 : 1) : 0, push = min - d;
       const nx = dx / d, ny = dy / d, side = a.y <= b.y ? 1 : -1, slip = push * .9;
       a.x -= nx * push * wa - ny * slip * wa * side; a.y -= ny * push * wa + nx * slip * wa * side;
       b.x += nx * push * wb - ny * slip * wb * side; b.y += ny * push * wb + nx * slip * wb * side;
-      [a, b].forEach(c => { c.x = clamp(c.x, A * .4, W - A * .4); c.y = clamp(c.y, antG.top - A * .3, antG.bot); if (c.food?.carried) { c.food.x = c.x - c.face * A * .1; c.food.y = c.y - A * .43; } });
+      [a, b].forEach(c => { c.x = clamp(c.x, G.A * .4, G.W - G.A * .4); c.y = clamp(c.y, antG.top - G.A * .3, antG.bot); if (c.food?.carried) { c.food.x = c.x - c.face * G.A * .1; c.food.y = c.y - G.A * .43; } });
     }
   }
   // Feed the ants scores when the food reaches the hill; What does the ant want? scores as the ant picks it up
   function antDelivered(a) {
     ants = ants.filter(x => x !== a); foods = foods.filter(x => x !== a.food);
-    if (gameOver || a.exit) return;
+    if (G.gameOver || a.exit) return;
     antScore(antHill.x, antHill.y);
   }
   function antScore(x, y) {
-    sfx.antHome(); burst(x, y, S * .5);
+    sfx.antHome(); burst(x, y, G.S * .5);
     if (antHillEl) { const i = antHillEl.firstElementChild; i.classList.remove("pop"); void i.offsetWidth; i.classList.add("pop"); }
-    caughtInLevel++;
+    G.caughtInLevel++;
     renderStars(true);
-    if (caughtInLevel < LV().goal) return;
-    if (level >= antLevels().length - 1) { finish(); return; }
-    level++; caughtInLevel = 0;
+    if (G.caughtInLevel < LV().goal) return;
+    if (G.level >= antLevels().length - 1) { finish(); return; }
+    G.level++; G.caughtInLevel = 0;
     levelUp(); antMeasure();
   }
   function antShowPeek(hungry) {
@@ -1396,12 +1264,12 @@ import { initNews } from "./ui/news";
     box.firstElementChild.addEventListener("animationend", e => { if (e.target === box.firstElementChild && e.animationName !== "antWiggle") antHidePeek(); });
   }
   function antPlacePeek() {
-    const { box, bubble } = antPeekEls, w = A * 1.1, h = A * .9;
+    const { box, bubble } = antPeekEls, w = G.A * 1.1, h = G.A * .9;
     box.style.width = w + "px"; box.style.height = h + "px";
     box.style.transform = `translate(${antHill.x - w / 2}px,${antHill.y - h}px)`; box.style.zIndex = Math.round(antHill.y);
-    const side = antHill.x < W / 2 ? 1 : -1;
+    const side = antHill.x < G.W / 2 ? 1 : -1;
     if (bubble) {
-      bubble.style.transform = `translate(${antHill.x + side * A * .3 - (side < 0 ? A * .8 : 0)}px,${antHill.y - A * 1.5}px)`;
+      bubble.style.transform = `translate(${antHill.x + side * G.A * .3 - (side < 0 ? G.A * .8 : 0)}px,${antHill.y - G.A * 1.5}px)`;
       bubble.classList.toggle("left", side < 0);
     }
   }
@@ -1416,10 +1284,10 @@ import { initNews } from "./ui/news";
   const NET_ART = {
     fly: { svg: NET_SVG, hx: 80, hy: 80, r: 64 },
     butterfly: { svg: BFNET_SVG, hx: 70, hy: 60, r: 48 },
-    hand: { svg: HAND_SVG, hx: 100, hy: 100, k: () => A * .5 / 46 },   // hotspot at the fingertips, where the food starts
+    hand: { svg: HAND_SVG, hx: 100, hy: 100, k: () => G.A * .5 / 46 },   // hotspot at the fingertips, where the food starts
   };
-  const netArt = () => NET_ART[MODE === "butterflies" ? "butterfly" : MODE === "ants" ? "hand" : "fly"];
-  const netK = a => a.k ? a.k() : NET_R / a.r;
+  const netArt = () => NET_ART[G.MODE === "butterflies" ? "butterfly" : G.MODE === "ants" ? "hand" : "fly"];
+  const netK = a => a.k ? a.k() : G.NET_R / a.r;
   function sizeNet(el) {
     const k = netK(netArt());
     el.style.width = el.style.height = (200 * k) + "px";
@@ -1435,7 +1303,7 @@ import { initNews } from "./ui/news";
   function syncNetArt() {
     const a = netArt();
     cursorNet.innerHTML = a.svg;
-    cursorNet.classList.toggle("hand", MODE === "ants");
+    cursorNet.classList.toggle("hand", G.MODE === "ants");
     cursorNet.style.transformOrigin = `${a.hx / 2}% ${a.hy / 2}%`;
     sizeNet(cursorNet); netToMouse();
   }
@@ -1443,7 +1311,7 @@ import { initNews } from "./ui/news";
   // Net follows the mouse; the system cursor hides only while it's shown
   let mouseIn = false, overUI = false, swooping = false, lastMouse = null, usingMouse = false;
   function syncCursor() {
-    const aim = running && !paused && usingMouse && mouseIn && !overUI && !(MODE === "ants" && antPick) && MODE !== "find";
+    const aim = G.running && !G.paused && usingMouse && mouseIn && !overUI && !(G.MODE === "ants" && G.antPick) && G.MODE !== "find";
     glass.classList.toggle("aiming", aim);
     cursorNet.classList.toggle("away", !aim || swooping);
   }
@@ -1503,7 +1371,7 @@ import { initNews } from "./ui/news";
 
   // ================= Catching =================
   const SPARK = ["#FFC93C", "#FF6B8A", "#FFFFFF", "#7CD4FF", "#9BE36D"];
-  function burst(x, y, Z = S) {
+  function burst(x, y, Z = G.S) {
     const ring = document.createElement("span");
     ring.className = "ring"; ring.style.left = x + "px"; ring.style.top = y + "px";
     ring.style.setProperty("--fly", Z + "px");
@@ -1522,25 +1390,25 @@ import { initNews } from "./ui/news";
   }
 
   function renderTime() {
-    const s = Math.max(0, Math.ceil(timeLeft));
-    if (s === shownTime) return;
-    shownTime = s;
+    const s = Math.max(0, Math.ceil(G.timeLeft));
+    if (s === G.shownTime) return;
+    G.shownTime = s;
     $("cTimeV").textContent = num(s);
-    $("cTime").classList.toggle("low", running && s <= 5);
+    $("cTime").classList.toggle("low", G.running && s <= 5);
   }
   function renderStats() {
-    $("cScoreV").textContent = num(score);
-    const m = Math.min(3, 1 + .1 * streak);
+    $("cScoreV").textContent = num(G.score);
+    const m = Math.min(3, 1 + .1 * G.streak);
     $("cStreakV").textContent = "×" + ar(m.toFixed(1));
-    $("cStreak").classList.toggle("hot", streak >= 5);
-    shownTime = -1; renderTime();
+    $("cStreak").classList.toggle("hot", G.streak >= 5);
+    G.shownTime = -1; renderTime();
   }
   function floatPoints(x, y, pts, below) {
     const el = document.createElement("div");
     el.className = "pts";
     el.textContent = "+" + num(pts);
-    el.style.left = clamp(x, 60, W - 60) + "px";
-    el.style.top  = clamp(below ? y + NET_R + 34 : y - NET_R - 14, TOP_PAD + 30, H - 40) + "px";
+    el.style.left = clamp(x, 60, G.W - 60) + "px";
+    el.style.top  = clamp(below ? y + G.NET_R + 34 : y - G.NET_R - 14, G.TOP_PAD + 30, G.H - 40) + "px";
     fx.appendChild(el);
     setTimeout(() => el.remove(), 1000);
   }
@@ -1550,14 +1418,14 @@ import { initNews } from "./ui/news";
     const el = document.createElement("div");
     el.className = "combo";
     el.innerHTML = `<b>${ar(n)}×</b><span>${T("combo")[Math.min(n, 5)]}</span>`;
-    el.style.left = clamp(x, 130, W - 130) + "px";
-    el.style.top  = clamp(y - S * 1.1, TOP_PAD + 50, H - 70) + "px";
+    el.style.left = clamp(x, 130, G.W - 130) + "px";
+    el.style.top  = clamp(y - G.S * 1.1, G.TOP_PAD + 50, G.H - 70) + "px";
     fx.appendChild(el);
     setTimeout(() => el.remove(), 1500);
     // Bigger star ring around the hit
     for (let i = 0; i < 14; i++) {
       const s = document.createElement("span");
-      const a = (i / 14) * Math.PI * 2, d = S * rand(1.5, 2.1);
+      const a = (i / 14) * Math.PI * 2, d = G.S * rand(1.5, 2.1);
       s.className = "spark big";
       s.style.left = x + "px"; s.style.top = y + "px";
       s.style.setProperty("--c", SPARK[i % SPARK.length]);
@@ -1571,10 +1439,10 @@ import { initNews } from "./ui/news";
   function catchFly(f) {
     f.state = "caught";
     f.flying = false; f.caughtAt = f.t; f.top = true;
-    burst(f.x, f.y, S * f.sc);
-    const g = gen;
+    burst(f.x, f.y, G.S * f.sc);
+    const g = G.gen;
     setTimeout(() => {
-      if (g !== gen) return;
+      if (g !== G.gen) return;
       f.state = "slide"; f.vy = 18; f.slideT = 0;
       f.dizzyAt = f.t;
       sfx.squeak();
@@ -1582,12 +1450,12 @@ import { initNews } from "./ui/news";
   }
 
   function registerCatch() {
-    if (gameOver) return;
-    caughtInLevel++;
+    if (G.gameOver) return;
+    G.caughtInLevel++;
     renderStars(true);
-    if (caughtInLevel >= LV().goal) {
-      if (level < LEVELS.length - 1) {
-        level++; caughtInLevel = 0;
+    if (G.caughtInLevel >= LV().goal) {
+      if (G.level < LEVELS.length - 1) {
+        G.level++; G.caughtInLevel = 0;
         levelUp();
       } else {
         finish(); return;
@@ -1597,18 +1465,18 @@ import { initNews } from "./ui/news";
   }
 
   function fill() {
-    if (gameOver || MODE === "butterflies" || MODE === "ants" || MODE === "find") return;
+    if (G.gameOver || G.MODE === "butterflies" || G.MODE === "ants" || G.MODE === "find") return;
     let want = LV().flies;
-    if (MODE !== "bees" && level === LEVELS.length - 1) want = Math.min(want, LV().goal - caughtInLevel);
+    if (G.MODE !== "bees" && G.level === LEVELS.length - 1) want = Math.min(want, LV().goal - G.caughtInLevel);
     const need = want - aliveCount();
     for (let i = 0; i < need; i++) {
-      pending++;
-      const g = gen;
+      G.pending++;
+      const g = G.gen;
       setTimeout(function go() {
-        if (g !== gen) return;
-        if (paused) { resumeQueue.push(go); return; }   // wait for resume
-        pending--;
-        if (gameOver) return;
+        if (g !== G.gen) return;
+        if (G.paused) { G.resumeQueue.push(go); return; }   // wait for resume
+        G.pending--;
+        if (G.gameOver) return;
         const kind = chooseKind();
         if (kind) { lastKind = kind; spawnFly(kind); }
       }, 550 + i * 450 + Math.random() * 300);
@@ -1628,7 +1496,7 @@ import { initNews } from "./ui/news";
       }
     }
     [...starsEl.children].forEach((s, i) => {
-      if (i < caughtInLevel && !s.classList.contains("on")) {
+      if (i < G.caughtInLevel && !s.classList.contains("on")) {
         s.classList.add("on");
         if (pop) s.classList.add("pop");
       }
@@ -1636,16 +1504,16 @@ import { initNews } from "./ui/news";
   }
 
   function levelUp() {
-    lvNum.textContent = ar(level + 1);
-    if (isCh()) { timeLeft += ALLOT[level]; shownTime = -1; renderTime(); }
-    const minis = MODE === "find" ? findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
+    lvNum.textContent = ar(G.level + 1);
+    if (isCh()) { G.timeLeft += ALLOT[G.level]; G.shownTime = -1; renderTime(); }
+    const minis = G.MODE === "find" ? findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
       Array.from({ length: LV().flies }, (_, i) =>
-        `<span class="mini">${MODE === "butterflies" ? butterflySVG((bfSet ? bfSet.all : BF_COLORS)[i % LV().colors]) : MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
+        `<span class="mini">${G.MODE === "butterflies" ? butterflySVG((bfSet ? bfSet.all : BF_COLORS)[i % LV().colors]) : G.MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
     banner.innerHTML = `<div class="inner">
-        <div class="b-title">${T("cheers")[level] || T("cheers")[1]}</div>
+        <div class="b-title">${T("cheers")[G.level] || T("cheers")[1]}</div>
         <div class="b-flies">${minis}</div>
-        <div class="b-sub">${T("levelN", { n: ar(level + 1) })}</div>
-        ${isCh() ? `<div class="b-time">${T(ALLOT[level] >= 3 && ALLOT[level] <= 10 ? "plusSecFew" : "plusSec", { n: ar(ALLOT[level]) })}</div>` : ""}
+        <div class="b-sub">${T("levelN", { n: ar(G.level + 1) })}</div>
+        ${isCh() ? `<div class="b-time">${T(ALLOT[G.level] >= 3 && ALLOT[G.level] <= 10 ? "plusSecFew" : "plusSec", { n: ar(ALLOT[G.level]) })}</div>` : ""}
       </div>`;
     banner.classList.remove("show");
     void banner.offsetWidth;
@@ -1655,22 +1523,22 @@ import { initNews } from "./ui/news";
   }
 
   function finish(done = true) {
-    if (gameOver) return;
-    gameOver = true; running = false;
+    if (G.gameOver) return;
+    G.gameOver = true; G.running = false;
     document.body.classList.remove("playing");
     flies.forEach(f => { f.sip = false; wiltFlower(f.flower); f.flower = null; });
     bfFlyAway();
     syncCursor();
     for (const f of flies) {
       if (!isAlive(f)) continue;
-      const dl = f.x, dr = W - f.x, dt = f.y, db = H - f.y, m = Math.min(dl, dr, dt, db);
+      const dl = f.x, dr = G.W - f.x, dt = f.y, db = G.H - f.y, m = Math.min(dl, dr, dt, db);
       f.heading = m === dl ? Math.PI : m === dr ? 0 : m === dt ? -Math.PI / 2 : Math.PI / 2;
       f.heading += rand(-.3, .3);
       f.state = "exit"; f.flying = true;
     }
     if (isCh()) {
-      const bonus = done ? Math.round(timeLeft) * TIME_PTS : 0;
-      score += bonus;
+      const bonus = done ? Math.round(G.timeLeft) * TIME_PTS : 0;
+      G.score += bonus;
       renderStats();
       done ? sfx.win() : sfx.timeUp();
       setTimeout(() => showChEnd(done, bonus), 1000);
@@ -1700,16 +1568,16 @@ import { initNews } from "./ui/news";
   function showChEnd(done, bonus) {
     let best = 0;
     try { best = +localStorage.getItem("flyCatch.best") || 0; } catch (e) {}
-    const isNew = score > best;
-    if (isNew) { try { localStorage.setItem("flyCatch.best", String(score)); } catch (e) {} }
+    const isNew = G.score > best;
+    if (isNew) { try { localStorage.setItem("flyCatch.best", String(G.score)); } catch (e) {} }
     $("chTitle").textContent = done ? T("chDone") : T("timeUp");
-    $("chScore").textContent = num(score);
+    $("chScore").textContent = num(G.score);
     const bestEl = $("chBest");
     bestEl.textContent = isNew ? (best ? T("newRecord") : T("firstRecord")) : T("best", { n: num(best) });
     bestEl.classList.toggle("new", isNew);
-    $("chAcc").textContent = T("pct", { n: num(swings ? goodSwings / swings * 100 : 0) });
-    $("chStreak").textContent = num(bestStreak);
-    $("chLevel").textContent = num(level + 1);
+    $("chAcc").textContent = T("pct", { n: num(G.swings ? G.goodSwings / G.swings * 100 : 0) });
+    $("chStreak").textContent = num(G.bestStreak);
+    $("chLevel").textContent = num(G.level + 1);
     $("chBonus").textContent = num(bonus);
     fitCards(); $("chEnd").classList.add("show");
     if (isNew) { sfx.newBest(); confetti($("chEnd")); }
@@ -1717,29 +1585,29 @@ import { initNews } from "./ui/news";
 
   function showEnd() {
     const msg = endScreen.querySelector("[data-i18n='allCaught'], [data-i18n='allBf'], [data-i18n='allAnts'], [data-i18n='allFound']");
-    msg.dataset.i18n = MODE === "butterflies" ? "allBf" : MODE === "ants" ? "allAnts" : MODE === "find" ? "allFound" : "allCaught"; msg.textContent = T(msg.dataset.i18n);
+    msg.dataset.i18n = G.MODE === "butterflies" ? "allBf" : G.MODE === "ants" ? "allAnts" : G.MODE === "find" ? "allFound" : "allCaught"; msg.textContent = T(msg.dataset.i18n);
     fitCards(); endScreen.classList.add("show");
     confetti(endScreen);
     const ab = $("againBtn");
     ab.classList.remove("auto"); void ab.offsetWidth; ab.classList.add("auto");
-    clearTimeout(endTimer);
-    endTimer = setTimeout(() => startGame(MODE), 10000);
+    clearTimeout(G.endTimer);
+    G.endTimer = setTimeout(() => startGame(G.MODE), 10000);
   }
 
   function startGame(mode) {
-    if (typeof mode === "string") MODE = mode;
+    if (typeof mode === "string") G.MODE = mode;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   // Space and Enter now play, not press the menu button again
     document.body.classList.toggle("challenge", isCh());
-    document.body.dataset.mode = MODE;
+    document.body.dataset.mode = G.MODE;
     syncNetArt();
     sfx.init();
-    clearTimeout(endTimer);
-    gen++;
+    clearTimeout(G.endTimer);
+    G.gen++;
     flies.forEach(f => { if (f.voice) f.voice.stop(); });
-    flies = []; pending = 0; beeFlowers = [];
+    flies = []; G.pending = 0; beeFlowers = [];
     flora.innerHTML = ""; bfClear(); antClear(); findClear();
-    level = 0; caughtInLevel = 0;
-    gameOver = false; running = true; paused = false; resumeQueue = [];
+    G.level = 0; G.caughtInLevel = 0;
+    G.gameOver = false; G.running = true; G.paused = false; G.resumeQueue = [];
     glass.classList.remove("paused"); $("pauseScreen").classList.remove("show");
     document.body.classList.add("playing");
     lvNum.textContent = ar(1);
@@ -1749,12 +1617,12 @@ import { initNews } from "./ui/news";
     endScreen.classList.remove("show");
     $("chEnd").classList.remove("show");
     $("againBtn").classList.remove("auto");
-    clock = 0; timeLeft = ALLOT[0]; lowTick = -1; lastKind = "fly";
-    score = 0; streak = 0; bestStreak = 0; swings = 0; goodSwings = 0;
+    G.clock = 0; G.timeLeft = ALLOT[0]; G.lowTick = -1; lastKind = "fly";
+    G.score = 0; G.streak = 0; G.bestStreak = 0; G.swings = 0; G.goodSwings = 0;
     renderStats();
     measure();
     overUI = false; netToMouse(); syncCursor();   // show the net at the mouse right away
-    if (MODE === "butterflies") bfNewPart(); else if (MODE === "ants") antStart(); else if (MODE === "find") findStart(); else fill();
+    if (G.MODE === "butterflies") bfNewPart(); else if (G.MODE === "ants") antStart(); else if (G.MODE === "find") findStart(); else fill();
   }
 
   // ================= Input =================
@@ -1763,16 +1631,16 @@ import { initNews } from "./ui/news";
     if (!e.isPrimary) return;
     usingMouse = e.pointerType === "mouse";
     sfx.init();
-    if (!running) return;
+    if (!G.running) return;
     if (e.target.closest("button, .overlay.show")) return;
     const r = glass.getBoundingClientRect();
     playTap(e.clientX - r.left, e.clientY - r.top, e.pointerType === "mouse");
   });
   // A tap or click on the play area, or Space with the keyboard net (mouse: the net is on screen and swoops from it)
   function playTap(px, py, mouse) {
-    if (MODE === "find") { findTap(px, py); return; }
-    if (MODE === "ants") {
-      if (antPick) return;
+    if (G.MODE === "find") { findTap(px, py); return; }
+    if (G.MODE === "ants") {
+      if (G.antPick) return;
       const at = antTap(px, py);
       if (at) {
         handDrop(at, mouse);
@@ -1783,7 +1651,7 @@ import { initNews } from "./ui/news";
       }
       return;
     }
-    if (MODE === "butterflies") {
+    if (G.MODE === "butterflies") {
       const hit = bfTap(px, py);
       if (!hit) swoop(px, py, false, false);
       if (mouse) {
@@ -1794,7 +1662,7 @@ import { initNews } from "./ui/news";
       return;
     }
     const k = isCh() ? CH.reach : .35;
-    const inReach = f => Math.hypot(f.x - px, f.y - py) <= NET_R + S * f.sc * k;
+    const inReach = f => Math.hypot(f.x - px, f.y - py) <= G.NET_R + G.S * f.sc * k;
     const hits = flies.filter(f => !isBee(f) && (isAlive(f) || leaving(f)) && inReach(f));
     const beeHits = flies.filter(f => isBee(f) && (isAlive(f) || (leaving(f) && !f.dodged)) && inReach(f));
 
@@ -1809,17 +1677,17 @@ import { initNews } from "./ui/news";
     }
     sfx.swoosh();
     if (isCh()) {
-      swings++;
+      G.swings++;
       if (hits.length) {
         // Speed bonus: ×2 within 1s of appearing, down to ×1 at 4s
         const base = hits.reduce((a, f) =>
-          a + 100 * sizePts(f.sc) * (1 + clamp((4 - (clock - (f.born ?? clock))) / 3, 0, 1)), 0);
-        const pts = Math.round(base * MULTI[Math.min(5, hits.length)] * Math.min(3, 1 + .1 * streak) / 10) * 10;
-        score += pts; streak++; goodSwings++;
-        bestStreak = Math.max(bestStreak, streak);
+          a + 100 * sizePts(f.sc) * (1 + clamp((4 - (G.clock - (f.born ?? G.clock))) / 3, 0, 1)), 0);
+        const pts = Math.round(base * MULTI[Math.min(5, hits.length)] * Math.min(3, 1 + .1 * G.streak) / 10) * 10;
+        G.score += pts; G.streak++; G.goodSwings++;
+        G.bestStreak = Math.max(G.bestStreak, G.streak);
         floatPoints(px, py, pts, hits.length >= 2);
       } else {
-        streak = 0;
+        G.streak = 0;
       }
       renderStats();
     }
@@ -1848,53 +1716,6 @@ import { initNews } from "./ui/news";
   glass.addEventListener("pointerleave", () => { mouseIn = false; syncCursor(); });
   glass.addEventListener("contextmenu", e => e.preventDefault());
 
-  // Grown-up controls need a press-and-hold so toddlers can't set them off; a quick tap nudges and shows a hint
-  const HOLD_MS = 700;
-  let hintT = null;
-  function showHint(btn) {
-    const hint = $("holdHint"), card = btn.closest(".card");
-    hint.classList.add("show");
-    const w = hint.offsetWidth, h = hint.offsetHeight;
-    const below = btn.offsetTop + btn.offsetHeight + 8 + h <= card.scrollHeight - 4;   // above only when there's no room below
-    hint.style.left = clamp(btn.offsetLeft + btn.offsetWidth / 2 - w / 2, 8, card.clientWidth - w - 8) + "px";
-    hint.style.top = (below ? btn.offsetTop + btn.offsetHeight + 8 : btn.offsetTop - h - 8) + "px";
-    clearTimeout(hintT); hintT = setTimeout(() => hint.classList.remove("show"), 2200);
-  }
-  function holdButton(btn, action) {
-    let timer = null, ready = false;
-    btn.style.setProperty("--hold", HOLD_MS + "ms");
-    const reset = () => { clearTimeout(timer); ready = false; btn.classList.remove("holding", "ready"); };
-    const down = () => {
-      reset(); btn.classList.add("holding");
-      timer = setTimeout(() => { ready = true; btn.classList.add("ready"); }, HOLD_MS);
-    };
-    const up = () => {
-      const go = ready;
-      reset();
-      if (go) { sfx.init(); sfx.uiOn(); action(); return; }
-      // Not a CSS class: swapping the animation would replay the menu's pop-in, hiding the button for a moment
-      if (!calm.matches) btn.animate([{ rotate: "0deg" }, { rotate: "-6deg" }, { rotate: "5deg" }, { rotate: "-3deg" }, { rotate: "2deg" }, { rotate: "0deg" }], { duration: 450, easing: "ease" });
-      showHint(btn);
-    };
-    btn.addEventListener("pointerdown", e => { if (e.button <= 0) down(); });
-    btn.addEventListener("pointerup", up);
-    btn.addEventListener("keydown", e => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      e.preventDefault();
-      if (!e.repeat) down();
-    });
-    btn.addEventListener("keyup", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); up(); } });
-    btn.addEventListener("blur", reset);
-    btn.addEventListener("pointerleave", reset);
-    btn.addEventListener("pointercancel", reset);
-    btn.addEventListener("click", e => { if (e.detail === 0) action(); });   // keyboard activates right away
-  }
-  // Links that leave the game: still real links, but a tap only nudges; holding opens them
-  function holdLink(a) {
-    a.addEventListener("click", e => { if (e.detail > 0) e.preventDefault(); });
-    a.addEventListener("contextmenu", e => e.preventDefault());
-    holdButton(a, () => { if (a.target === "_blank") open(a.href, "_blank", "noopener"); else location.href = a.href; });
-  }
   startScreen.querySelectorAll(".plink, .credit a").forEach(holdLink);
 
   $("startBtn").addEventListener("click", () => startGame("kids"));
@@ -1907,46 +1728,46 @@ import { initNews } from "./ui/news";
     hero.classList.add("tapped");
     setTimeout(() => { hero.classList.remove("tapped"); startGame("kids"); }, 420);
   });
-  $("againBtn").addEventListener("click", () => startGame(MODE));
+  $("againBtn").addEventListener("click", () => startGame(G.MODE));
   $("beesBtn").addEventListener("click", () => startGame("bees"));
-  $("bfBtn").addEventListener("click", () => { bfPick = false; startGame("butterflies"); });
-  $("bfPickBtn").addEventListener("click", () => { bfPick = true; startGame("butterflies"); });
-  $("antBtn").addEventListener("click", () => { antPick = false; startGame("ants"); });
-  $("antPickBtn").addEventListener("click", () => { antPick = true; startGame("ants"); });
+  $("bfBtn").addEventListener("click", () => { G.bfPick = false; startGame("butterflies"); });
+  $("bfPickBtn").addEventListener("click", () => { G.bfPick = true; startGame("butterflies"); });
+  $("antBtn").addEventListener("click", () => { G.antPick = false; startGame("ants"); });
+  $("antPickBtn").addEventListener("click", () => { G.antPick = true; startGame("ants"); });
   $("findBtn").addEventListener("click", () => startGame("find"));
   $("chAgain").addEventListener("click", () => startGame("challenge"));
   // ================= What's new =================
-  initNews({ measure, holdButton, overflows: card => overflows(card), setBfPick: on => { bfPick = on; }, startGame });
+  initNews({ startGame });
 
   // ================= Install as app =================
-  initInstall(VERSION, { fitCards, holdButton });
+  initInstall(VERSION);
 
   // ================= Pause =================
   function pauseGame() {
-    if (!running || paused) return;
-    paused = true;
+    if (!G.running || G.paused) return;
+    G.paused = true;
     glass.classList.add("paused");
     fitCards(); $("pauseScreen").classList.add("show");
     syncCursor();
     setTimeout(() => $("resumeBtn").focus({ preventScroll: true }), 50);
   }
   function resumeGame() {
-    if (!paused) return;
-    paused = false;
+    if (!G.paused) return;
+    G.paused = false;
     glass.classList.remove("paused");
     $("pauseScreen").classList.remove("show");
     flies.forEach(f => { f.vl = -1; });   // restore buzzing
-    resumeQueue.splice(0).forEach((fn, i) => setTimeout(fn, 300 + i * 350));
+    G.resumeQueue.splice(0).forEach((fn, i) => setTimeout(fn, 300 + i * 350));
     syncCursor();
   }
   function quitGame() {   // back to start mid-game
-    paused = false; resumeQueue = [];
+    G.paused = false; G.resumeQueue = [];
     glass.classList.remove("paused");
     $("pauseScreen").classList.remove("show");
-    gen++; pending = 0;
+    G.gen++; G.pending = 0;
     flies.forEach(f => { if (f.voice) f.voice.stop(); });
     flies = []; beeFlowers = []; flora.innerHTML = ""; bfClear(); antClear(); findClear();
-    running = false; gameOver = true;
+    G.running = false; G.gameOver = true;
     document.body.classList.remove("playing");
     syncCursor(); goStart();
   }
@@ -1967,7 +1788,7 @@ import { initNews } from "./ui/news";
   $("quitBtn").addEventListener("click", quitGame);
   addEventListener("keydown", e => {
     if (e.key !== "Escape" && e.key !== "p" && e.key !== "P") return;
-    if (paused) resumeGame(); else pauseGame();
+    if (G.paused) resumeGame(); else pauseGame();
   });
 
   // Keyboard play: the arrows (or WASD) move the net and Space or Enter catches; in "What does the ant want?"
@@ -1976,7 +1797,7 @@ import { initNews } from "./ui/news";
   const keysDown = new Set();
   let keyLoop = 0;
   const keyName = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const playingNow = () => running && !paused && !gameOver && !document.querySelector(".overlay.show");
+  const playingNow = () => G.running && !G.paused && !G.gameOver && !document.querySelector(".overlay.show");
   function keyAim() {
     const r = glass.getBoundingClientRect();
     if (!lastMouse || !mouseIn) lastMouse = { x: r.left + r.width / 2, y: r.top + r.height * .62 };
@@ -1990,8 +1811,8 @@ import { initNews } from "./ui/news";
       let dx = 0, dy = 0;
       keysDown.forEach(k => { const d = KEY_DIR[k]; if (d) { dx += d[0]; dy += d[1]; } });
       if ((!dx && !dy) || !playingNow()) { keyLoop = 0; return; }
-      const r = glass.getBoundingClientRect(), v = MIN * .9 * dt / Math.hypot(dx, dy);
-      lastMouse = { x: clamp(lastMouse.x + dx * v, r.left + 8, r.right - 8), y: clamp(lastMouse.y + dy * v, r.top + TOP_PAD, r.bottom - 8) };
+      const r = glass.getBoundingClientRect(), v = G.MIN * .9 * dt / Math.hypot(dx, dy);
+      lastMouse = { x: clamp(lastMouse.x + dx * v, r.left + 8, r.right - 8), y: clamp(lastMouse.y + dy * v, r.top + G.TOP_PAD, r.bottom - 8) };
       netToMouse();
       keyLoop = requestAnimationFrame(go);
     });
@@ -2000,7 +1821,7 @@ import { initNews } from "./ui/news";
     if (e.ctrlKey || e.metaKey || e.altKey || !playingNow()) return;
     const k = keyName(e), act = k === " " || k === "Enter";
     if (act && document.activeElement?.closest?.("button, a")) return;   // a focused button keeps its own Space and Enter
-    if (MODE === "find") {
+    if (G.MODE === "find") {
       if (KEY_DIR[k]) { e.preventDefault(); findSelect(KEY_DIR[k][0] + KEY_DIR[k][1] < 0 ? -1 : 1); }
       else if (act) {
         e.preventDefault();
@@ -2009,7 +1830,7 @@ import { initNews } from "./ui/news";
       }
       return;
     }
-    if (MODE === "ants" && antPick) {
+    if (G.MODE === "ants" && G.antPick) {
       if (!antBar) return;
       const n = antBar.children.length;
       if (k >= "1" && k <= "9") {
@@ -2043,13 +1864,13 @@ import { initNews } from "./ui/news";
 
   // Back to start from any end screen; cancels auto-restart
   function goStart() {
-    clearTimeout(endTimer);
+    clearTimeout(G.endTimer);
     endScreen.classList.remove("show");
     $("chEnd").classList.remove("show");
     $("againBtn").classList.remove("auto");
-    if (MODE === "find") findClear();   // the picture would stay behind the menu
-    MODE = "kids"; document.body.classList.remove("challenge"); document.body.dataset.mode = MODE; syncNetArt();
-    level = 0; caughtInLevel = 0; lvNum.textContent = ar(1); renderStars(false);
+    if (G.MODE === "find") findClear();   // the picture would stay behind the menu
+    G.MODE = "kids"; document.body.classList.remove("challenge"); document.body.dataset.mode = G.MODE; syncNetArt();
+    G.level = 0; G.caughtInLevel = 0; lvNum.textContent = ar(1); renderStars(false);
     startScreen.classList.add("show");
     openSection("");   // the home page itself, not the section the game was in
   }
@@ -2067,7 +1888,7 @@ import { initNews } from "./ui/news";
     const next = nextLang();
     $("langBtn").hidden = !next || next === G.lang;
     if (next) { $("langBtn").textContent = STR[next].langName; $("langBtn").setAttribute("lang", next); }
-    lvNum.textContent = ar(level + 1);
+    lvNum.textContent = ar(G.level + 1);
     renderTheme(); renderMute(); renderStats(); measure();
   }
   function renderTheme() {
@@ -2161,7 +1982,7 @@ import { initNews } from "./ui/news";
     const root = document.documentElement;
     const night = root.dataset.theme === "dark" ||
       (root.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-    const k = MODE === "butterflies" ? 0 : clamp(sunCover() / .75, 0, 1) * (night ? .6 : 1);   // 75% cover = max dimming; clear sky has no clouds
+    const k = G.MODE === "butterflies" ? 0 : clamp(sunCover() / .75, 0, 1) * (night ? .6 : 1);   // 75% cover = max dimming; clear sky has no clouds
     if (Math.abs(k - dimNow) < .015) return;
     dimNow = k;
     shadeEl.style.opacity = (k * DIM_MAX).toFixed(3);
@@ -2190,12 +2011,12 @@ import { initNews } from "./ui/news";
   // ================= Main loop =================
   // Food on the ground lies under every ant; an ant and the food it carries are drawn nearer the front the lower they walk
   function drawAnts(x) {
-    const z = A * .5;
+    const z = G.A * .5;
     for (const f of foods) if (!f.carried) drawFood(x, f, z, antScale(f.y) * (f.s ?? 1));
     const near = [...ants.map(a => [Math.round(a.y), a]), ...foods.filter(f => f.carried).map(f => [Math.round(f.ant.y) + 2, f])];
     near.sort((p, q) => p[0] - q[0]);
     for (const [, o] of near) {
-      if ("food" in o) drawAnt(x, o, A, antScale(o.y));
+      if ("food" in o) drawAnt(x, o, G.A, antScale(o.y));
       else drawFood(x, o, z, antScale(o.ant.y) * .85 * (o.s ?? 1));
     }
   }
@@ -2204,11 +2025,11 @@ import { initNews } from "./ui/news";
     const x = stage.x, d = stage.dpr;
     for (const fl of beeFlowers) drawBeeFlower(x, fl);
     for (const fl of garden) if (!gardenGone(fl)) drawGarden(x, fl);
-    for (const fl of garden) if (fl.slotAt) drawSlot(x, fl.k, fl.slotAt.x, fl.slotAt.y, B * .9, fl.t);
+    for (const fl of garden) if (fl.slotAt) drawSlot(x, fl.k, fl.slotAt.x, fl.slotAt.y, G.B * .9, fl.t);
     for (const b of bugs) drawBug(x, b, sha);
     if (ants.length || foods.length) drawAnts(x);
-    for (const f of flies) if (!f.top) drawFlier(x, f, S * f.sc, sha, d);
-    for (const f of flies) if (f.top) drawFlier(x, f, S * f.sc, sha, d);   // a caught fly stays in front
+    for (const f of flies) if (!f.top) drawFlier(x, f, G.S * f.sc, sha, d);
+    for (const f of flies) if (f.top) drawFlier(x, f, G.S * f.sc, sha, d);   // a caught fly stays in front
   }
   if (dev) window.__fc = { flies: () => flies, bugs: () => bugs, ants: () => ants, foods: () => foods, find: () => findThings, decos: () => findDecos, glass, stage };
   let last = 0, lastLight = 0;
@@ -2237,22 +2058,22 @@ import { initNews } from "./ui/news";
     if (menu && menuAt < 0) menuAt = t;
     if (!menu && menuAt >= 0) { menuAt = -1; resetMenu(); }
     const menuTick = menu && t - menuLast >= 1000 / 30 - 4;   // a bit early, so a 60 Hz screen still gets every other frame
-    if (running && !paused && !document.hidden) watchSpeed(gap);
-    if (running && !paused && !document.hidden) {
-      clock += dt;
+    if (G.running && !G.paused && !document.hidden) watchSpeed(gap);
+    if (G.running && !G.paused && !document.hidden) {
+      G.clock += dt;
       if (isCh()) {
-        timeLeft -= dt;
-        const sec = Math.ceil(timeLeft);
-        if (sec <= 5 && sec > 0 && sec !== lowTick) { lowTick = sec; sfx.tick(); }
+        G.timeLeft -= dt;
+        const sec = Math.ceil(G.timeLeft);
+        if (sec <= 5 && sec > 0 && sec !== G.lowTick) { G.lowTick = sec; sfx.tick(); }
         renderTime();
-        if (timeLeft <= 0) { timeLeft = 0; renderTime(); finish(false); }
+        if (G.timeLeft <= 0) { G.timeLeft = 0; renderTime(); finish(false); }
       }
     }
-    if (!paused && !document.hidden && flies.length) step(dt);
-    if (!paused && !document.hidden && (bugs.length || bfFlowers.length)) bfStep(dt);
-    if (!paused && !document.hidden && MODE === "ants" && (running || ants.length)) antStep(dt);
-    if (!paused && !document.hidden && MODE === "find" && running) findStep(dt);
-    if (!paused && !document.hidden) {
+    if (!G.paused && !document.hidden && flies.length) step(dt);
+    if (!G.paused && !document.hidden && (bugs.length || bfFlowers.length)) bfStep(dt);
+    if (!G.paused && !document.hidden && G.MODE === "ants" && (G.running || ants.length)) antStep(dt);
+    if (!G.paused && !document.hidden && G.MODE === "find" && G.running) findStep(dt);
+    if (!G.paused && !document.hidden) {
       cloudDt += dt;
       if (!menu || menuTick) { moveClouds(cloudDt); cloudDt = 0; }
       for (const fl of beeFlowers) fl.t += dt;
@@ -2260,23 +2081,23 @@ import { initNews } from "./ui/news";
     }
     if (beeFlowers.some(flowerGone)) beeFlowers = beeFlowers.filter(fl => !flowerGone(fl));
     if (t - lastLight > 100) { lastLight = t; updateLight(); }   // 10 times a second is enough
-    if (!document.hidden && (!paused || stage.dirty)) drawStage();
+    if (!document.hidden && (!G.paused || stage.dirty)) drawStage();
     if (menuTick) { menuLast = t; drawIcons(t / 1000); moveMenu((t - menuAt) / 1000); }
     // Per insect: pan follows position, bigger ones slightly louder
     for (const f of flies) {
       if (!f.voice) continue;
       const moving = f.state === "fly" || f.state === "exit";
-      let lv = paused ? 0 : isBee(f) ? (moving ? BEE_BUZZ : f.sip ? BEE_BUZZ * .4 : 0) : (moving ? FLY_BUZZ : 0);
+      let lv = G.paused ? 0 : isBee(f) ? (moving ? BEE_BUZZ : f.sip ? BEE_BUZZ * .4 : 0) : (moving ? FLY_BUZZ : 0);
       lv *= Math.sqrt(f.sc);
-      const p = clamp((f.x / W) * 2 - 1, -1, 1) * PAN_MAX;
+      const p = clamp((f.x / G.W) * 2 - 1, -1, 1) * PAN_MAX;
       if (Math.abs(lv - f.vl) > .0005 || Math.abs(p - f.vp) > .02) { f.vl = lv; f.vp = p; f.voice.set(lv, p); }
     }
     // Butterflies flutter softly while flying, faster when scared or carried, and go quiet on their flower
     for (const b of bugs) {
       if (!b.voice) continue;
       const fast = b.flee, still = b.state === "rest";
-      const lv = paused || still ? 0 : BF_FLUTTER * Math.sqrt(b.size / B) * (b.state === "toFlower" ? .7 : 1);
-      const p = clamp((b.x / W) * 2 - 1, -1, 1) * PAN_MAX, r = fast ? 7 : 2.9;
+      const lv = G.paused || still ? 0 : BF_FLUTTER * Math.sqrt(b.size / G.B) * (b.state === "toFlower" ? .7 : 1);
+      const p = clamp((b.x / G.W) * 2 - 1, -1, 1) * PAN_MAX, r = fast ? 7 : 2.9;
       if (Math.abs(lv - b.vl) > .0005 || Math.abs(p - b.vp) > .02 || r !== b.vr) { b.vl = lv; b.vp = p; b.vr = r; b.voice.set(lv, p, r); }
     }
     requestAnimationFrame(frame);
@@ -2287,109 +2108,17 @@ import { initNews } from "./ui/news";
     if (document.hidden) { pauseGame(); sfx.suspend(); } else sfx.resume();
   });
   // ================= Cards that fit =================
-  // A card squeezes a step at a time until it fits the screen; only if it still can't does it scroll, with a big, friendly scrollbar
-  const FIT_STEPS = 4;
-  const contentBottom = card => {   // from layout sizes, so entrance animations (transforms) don't count as overflow
-    let b = 0;
-    for (const el of card.children) if (!el.classList.contains("hold-hint")) b = Math.max(b, el.offsetTop + el.offsetHeight);
-    return b + parseFloat(getComputedStyle(card).paddingBottom);
-  };
-  const overflows = card => contentBottom(card) > card.clientHeight + 1;
-  function kidScrollbar(card) {
-    const bar = document.createElement("div");
-    bar.className = "kscroll"; bar.setAttribute("aria-hidden", "true");   // touch, wheel and keys still scroll the card itself
-    bar.innerHTML = '<i class="ks-btn ks-up"></i><div class="ks-track"><i class="ks-thumb"></i></div><i class="ks-btn ks-down"></i>';
-    card.after(bar);
-    const [up, track, down] = bar.children, thumb = track.firstChild;
-    const geo = () => {
-      const max = Math.max(1, card.scrollHeight - card.clientHeight), room = track.clientHeight;
-      const h = Math.max(40, room * card.clientHeight / card.scrollHeight);
-      return { max, h, free: Math.max(1, room - h) };
-    };
-    const sync = () => {
-      if (!bar.classList.contains("on")) return;
-      const g = geo(), t = card.scrollTop;
-      thumb.style.height = g.h + "px";
-      thumb.style.translate = `0 ${g.free * t / g.max}px`;
-      up.classList.toggle("off", t <= 1);
-      down.classList.toggle("off", t >= g.max - 1);
-    };
-    const place = () => {
-      const rtl = getComputedStyle(card).direction === "rtl", edge = 10, inset = 14;
-      bar.style.top = card.offsetTop + inset + "px";
-      bar.style.height = card.offsetHeight - inset * 2 + "px";
-      bar.style.left = card.offsetLeft + (rtl ? edge : card.offsetWidth - bar.offsetWidth - edge) + "px";
-    };
-    const nudge = dir => card.scrollBy({ top: dir * card.clientHeight * .45, behavior: calm.matches ? "auto" : "smooth" });
-    up.addEventListener("click", () => nudge(-1));
-    down.addEventListener("click", () => nudge(1));
-    track.addEventListener("pointerdown", e => {   // tapping the track jumps a step toward the finger
-      if (e.target === thumb) return;
-      const r = thumb.getBoundingClientRect();
-      nudge(e.clientY < r.top ? -1.6 : 1.6);
-    });
-    let drag = null;
-    thumb.addEventListener("pointerdown", e => {
-      thumb.setPointerCapture(e.pointerId);
-      drag = { y: e.clientY, top: card.scrollTop, k: geo().max / geo().free };
-      thumb.classList.add("grab");
-    });
-    thumb.addEventListener("pointermove", e => { if (drag) card.scrollTop = drag.top + (e.clientY - drag.y) * drag.k; });
-    const drop = () => { drag = null; thumb.classList.remove("grab"); };
-    thumb.addEventListener("pointerup", drop);
-    thumb.addEventListener("pointercancel", drop);
-    card.addEventListener("scroll", sync, { passive: true });
-    return {
-      show(on) { bar.classList.toggle("on", on); if (on) { place(); sync(); } },
-    };
-  }
-  const fitters = [...document.querySelectorAll(".overlay > .card")].map(card => ({ card, bar: null }));
-  function fitCards() {
-    for (const f of fitters) {
-      if (f.card !== menuCard) { fitCard(f); continue; }
-      const roomy = Math.min(innerWidth, innerHeight) >= 600;
-      menuKind(roomy); fitCard(f);
-      const tile = menuCard.querySelector(".tile")?.offsetWidth ?? 0;   // shelves only while a tile's name still fits on it
-      if (roomy && (tile < 112 || menuCard.classList.contains("fit3") || menuCard.classList.contains("scrolls"))) { menuKind(false); fitCard(f); }
-    }
-  }
-  function fitCard(f) {
-    const card = f.card;
-    card.classList.remove("scrolls", "fit1", "fit2", "fit3", "fit4");
-    let n = 0;
-    while (n < FIT_STEPS && overflows(card)) card.classList.add("fit" + ++n);
-    const scroll = overflows(card);
-    card.classList.toggle("scrolls", scroll);
-    if (!scroll || !card.parentElement.classList.contains("show")) card.scrollTop = 0;   // hidden cards open at the top
-    if (scroll && !f.bar) f.bar = kidScrollbar(card);
-    if (f.bar) f.bar.show(scroll);
-  }
-
-  // Layout modes are classes so each switch can run as a view transition that glides elements into place
-  const LAYOUTS = [
-    ["split-cards", "(orientation:landscape) and (max-height:820px)"],
-    ["hud-stack", "(max-aspect-ratio:6/5),(max-width:540px)"],
-  ];
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  LAYOUTS.forEach(([cls, query]) => {
-    const mq = matchMedia(query);
-    const apply = () => { document.documentElement.classList.toggle(cls, mq.matches); measure(); };
-    apply();
-    mq.addEventListener("change", () => {
-      if (document.startViewTransition && !calm.matches && !document.hidden) document.startViewTransition(apply).ready.catch(() => {});   // a quick second switch skips the first, harmlessly
-      else apply();
-    });
-  });
+  initCards(menuKind);
 
   addEventListener("resize", () => {
     measure();
     flies.forEach(f => {
-      const b = bounds(S * f.sc * .5);
+      const b = bounds(G.S * f.sc * .5);
       if (isAlive(f) && f.entered) { f.x = clamp(f.x, b.minX, b.maxX); f.y = clamp(f.y, b.minY, b.maxY); }
     });
   });
 
-  document.body.dataset.mode = MODE;
+  document.body.dataset.mode = G.MODE;
   syncNetArt();
   measure();
   renderStars(false);
