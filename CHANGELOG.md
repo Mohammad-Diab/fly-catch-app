@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-beta.12 · 2026-12-05
+
+- Search: asks for one thing at a time, with a big number for how many of it hide (up to 2 from level 2, 3 from level 4); the next picture slides in with a wooden bar between; fairer picks, the ladybug twice as often; the hint waits 10 seconds
+- What does the ant want?: each group wishes for the foods asked longest ago; food buttons in a wooden tray of square tiles; food lands anywhere; a wrong tap shakes the wishes, not the ants; a star per group, 3, 3, 3, 3 and 4 groups per level
+- Butterfly garden: levels 2 and 3 swapped; the flower's glow is no longer cut at the top
+- Day, night or auto: a theme button beside the language
+- Menu: privacy and signature links open with a hold; back to start opens the home page; the level number is centred
+
 ## 2.0.0-beta.11 · 2026-11-29
 
 - New main menu in three sections: Play, Think and Challenge; phones show three doors that each open their section, bigger screens show every section at once
