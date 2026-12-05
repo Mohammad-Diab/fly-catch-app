@@ -199,7 +199,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       const ks = BF_COLORS.slice(0, LV().pool);
       wantBugs(ks, B * 1.12 * d, d); wantGarden(ks, F * d, d); wantSlots(ks, B * .9 * d);
     }
-    if (MODE === "ants") { wantAnts(A * d, d); wantFoods(A * .5 * d, d, LV().foods); }
+    if (MODE === "ants") { wantAnts(A * d, d); wantFoods(A * .5 * d, d, antPick ? FOODS.length : LV().foods); }
   }
   function bounds(h = S * 0.5) {
     return { minX: h + 6, maxX: W - h - 6, minY: TOP_PAD + h * 0.4, maxY: H - h - 6 };
@@ -1043,13 +1043,13 @@ import { moveMenu, resetMenu } from "./menu/motion";
     { speed: 170, goal: 6, foods: 4, flies: 2 },
     { speed: 180, goal: 6, foods: 5, flies: 2 },
   ];
-  // What does the ant want: ants wait with a wish, the child taps that food in the bar
+  // What does the ant want: ants wait with a wish, the child taps that food in the bar. A star for each group fed (goal = groups)
   const ANT_PICK_LEVELS = [
     { speed: 140, goal: 3, foods: 1, ants: 1, flies: 2 },
-    { speed: 150, goal: 4, foods: 2, ants: 2, flies: 2 },
-    { speed: 160, goal: 6, foods: 3, ants: 2, flies: 2 },
-    { speed: 170, goal: 6, foods: 4, ants: 3, flies: 2 },
-    { speed: 180, goal: 6, foods: 5, ants: 3, flies: 2 },
+    { speed: 150, goal: 3, foods: 2, ants: 2, flies: 2 },
+    { speed: 160, goal: 3, foods: 3, ants: 2, flies: 2 },
+    { speed: 170, goal: 3, foods: 4, ants: 3, flies: 2 },
+    { speed: 180, goal: 4, foods: 5, ants: 3, flies: 2 },
   ];
   const antLevels = () => antPick ? ANT_PICK_LEVELS : ANT_LEVELS;
   const ANT_MAX_FOOD = 2, ANT_PEEK_AFTER = 6, ANT_HUNGRY_AFTER = 12;
@@ -1389,7 +1389,21 @@ import { moveMenu, resetMenu } from "./menu/motion";
     for (const a of ants) if (a.bubble) a.bubble.remove();
     if (antBar) { antBar.remove(); antBar = null; }
     antSel = -1;
-    antWish = -1; ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = antWas = null; antIdle = 0; antPeeked = false;
+    antWish = -1; antSet = null; antWants = []; antAsked = new Map(); ants = []; foods = []; antQueue = []; antClock = antNextOut = 0; antHillEl = antGroundEl = antWas = null; antIdle = 0; antPeeked = false;
+  }
+  // Feed the ants adds one food a level; What does the ant want takes a random few of them for each group of ants.
+  // Its ants wish for the foods asked longest ago, so a food rarely comes twice in a row
+  let antSet = null, antWants = [], antAsked = new Map(), antAskN = 0;
+  function antKinds(fresh = false) {
+    const n = LV().foods;
+    if (!antPick) return [...Array(n).keys()];
+    if (fresh || !antSet || antSet.length !== n) {
+      const m = Math.min(LV().ants, n);
+      antWants = shuffle([...FOODS.keys()]).sort((a, b) => (antAsked.get(a) ?? -1) - (antAsked.get(b) ?? -1)).slice(0, Math.max(1, m));
+      antWants.forEach(k => antAsked.set(k, antAskN++));
+      antSet = shuffle([...antWants, ...shuffle([...FOODS.keys()].filter(k => !antWants.includes(k))).slice(0, n - antWants.length)]);
+    }
+    return antSet;
   }
   function antPickFood() {
     const n = LV().foods, w = ANT_ODDS.slice(0, n);
@@ -1421,9 +1435,10 @@ import { moveMenu, resetMenu } from "./menu/motion";
   // A group walks in from the side where reading starts and stands in one column, one under another, each wishing
   // for a different food; the next group comes only once this one has left
   function antGroup() {
-    const n = Math.min(LV().ants, LV().goal - caughtInLevel);
-    if (n <= 0) return;
-    const kinds = [...Array(LV().foods).keys()].sort(() => Math.random() - .5);
+    const n = LV().ants;
+    antKinds(true);
+    const kinds = shuffle([...antWants]);
+    antBarSync();
     const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .25, TOP_PAD + A * 1.9)), bot = antG.bot - A * .1;
     const gap = n > 1 ? Math.min(A * 1.25, (bot - top) / (n - 1)) : 0, y0 = (top + bot) / 2 - gap * (n - 1) / 2;
     const rtl = document.documentElement.dir === "rtl", off = clamp(W * .28, A * 1.3, W / 2 - A * .4), x = rtl ? W - off : off;   // toward the side reading starts from
@@ -1433,7 +1448,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     }
   }
   function antAsk({ spot, want, from }) {
-    const a = { x: from.x, y: from.y, food: null, want, spot, exit: null, bubble: null, promised: false, shake: 0, askedAt: 0,
+    const a = { x: from.x, y: from.y, food: null, want, spot, exit: null, bubble: null, promised: false, askedAt: 0,
       state: "walk", t: 0, s: 1, tilt: 0, pose: null, pt: 0, face: spot.x < from.x ? -1 : 1 };
     ants.push(a); antSetPose(a, "walk");
   }
@@ -1452,13 +1467,14 @@ import { moveMenu, resetMenu } from "./menu/motion";
     a.bubble.classList.toggle("left", side < 0);
   }
   function antBarSync() {
-    const n = LV().foods;
+    const kinds = antKinds();
     if (!antBar) {
       antBar = document.createElement("div"); antBar.className = "antbar off";
       glass.append(antBar);
     }
-    if (antBar.children.length !== n) {
-      antBar.innerHTML = FOODS.slice(0, n).map((svg, i) => `<button type="button" data-k="${i}">${svg}</button>`).join("");
+    if (antBar.dataset.set !== kinds.join()) {
+      antBar.dataset.set = kinds.join();
+      antBar.innerHTML = kinds.map(k => `<button type="button" data-k="${k}">${FOODS[k]}</button>`).join("");
       for (const b of antBar.children) b.addEventListener("pointerdown", e => {
         if (!e.isPrimary) return;
         e.preventDefault(); sfx.init();
@@ -1481,18 +1497,19 @@ import { moveMenu, resetMenu } from "./menu/motion";
     if (!a) {
       const r = btn.getBoundingClientRect(), g = glass.getBoundingClientRect();
       beeAlert(r.left - g.left + r.width / 2, r.bottom - g.top + A * 1.3, "antNo");
-      for (const o of ants) if (o.state === "ask") o.shake = .5;
+      for (const o of ants) if (o.state === "ask") o.bubble?.querySelector(".thought").animate(   // the wishes shake no; the ants keep still
+        [{ translate: "0" }, { translate: "-10% 0" }, { translate: "9% 0" }, { translate: "-6% 0" }, { translate: "3% 0" }, { translate: "0" }], { duration: 450, easing: "ease-out" });
       miss.sayNow();
       return;
     }
     a.promised = true; a.bubble.remove(); a.bubble = null;
     if (!ants.some(o => o.state === "ask" && !o.promised)) antBar.classList.add("off");
-    // Thrown from its button in a small arc to a free spot on the ground; the ant walks over once it lands
+    // Thrown from its button in a small arc to a free spot anywhere on the ground; the ant walks over once it lands
     let x = 0, y = 0;
     const top = Math.min(antG.bot - A * .1, Math.max(antG.top + A * .2, TOP_PAD + A * 2.2));
     for (let i = 0; i < 40; i++) {
-      const t = rand(0, Math.PI * 2), d = rand(A * 1.3, A * 3.4);
-      x = clamp(a.x + Math.cos(t) * d, A * .8, W - A * .8); y = clamp(a.y + Math.sin(t) * d * .6, top, antG.bot - A * .1);
+      x = rand(A * .8, W - A * .8); y = rand(top, antG.bot - A * .1);
+      if (Math.hypot(x - a.x, y - a.y) < A * 1.3) continue;
       const nearHill = Math.abs(x - antHill.x) < antHill.w * .7 && y < antHill.y + antHill.h * 1.1;
       if (!nearHill && !ants.some(o => Math.hypot(o.x - x, o.y - y) < A * 1.1) && !foods.some(o => Math.hypot(o.x - x, o.y - y) < A)) break;
     }
@@ -1565,9 +1582,6 @@ import { moveMenu, resetMenu } from "./menu/motion";
             a.tilt += (clamp(dy / d, -.8, .8) * 18 * a.face - a.tilt) * Math.min(1, dt * 8);
           }
         }
-      } else if (a.state === "ask") {
-        a.shake = Math.max(0, a.shake - dt);
-        a.tilt = a.shake > 0 ? Math.sin(a.shake * 38) * 9 : 0;
       } else if (a.state === "sniff" && a.t >= ANT_SNIFF) {
         a.state = "bite"; a.t = 0; antSetPose(a, "bite"); sfx.antMunch();
       } else if (a.state === "bite" && a.t >= .3) {
@@ -1576,7 +1590,12 @@ import { moveMenu, resetMenu } from "./menu/motion";
       } else if (a.state === "chew" && a.t >= ANT_CHEW) {
         f.carried = true;
         a.state = "home"; a.t = 0; antSetPose(a, "walk");
-        if (antPick) { a.exit = antEdge(a.x, a.y); if (!gameOver) antScore(a.x, a.y - A * .35); }
+        if (antPick) {
+          a.exit = antEdge(a.x, a.y); a.fed = true;
+          const last = !antQueue.length && ants.every(o => o.fed);   // the group's star comes with its last ant
+          if (last && !gameOver) antScore(a.x, a.y - A * .35);
+          else if (!gameOver) { sfx.antHome(); burst(a.x, a.y - A * .35, S * .5); }
+        }
         const to = a.exit ?? antHill;
         a.face = to.x < a.x ? -1 : 1;
       } else if (a.state === "in") {
@@ -2428,7 +2447,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       const n = antBar.children.length;
       if (k >= "1" && k <= "9") {
         e.preventDefault();
-        if (+k <= n) { antSelect(+k - 1); antFeed(+k - 1, antBar.children[+k - 1]); }
+        if (+k <= n) { const b = antBar.children[+k - 1]; antSelect(+k - 1); antFeed(+b.dataset.k, b); }
       } else if (k === "ArrowLeft" || k === "ArrowRight" || k === "a" || k === "d") {
         e.preventDefault();
         const right = k === "ArrowRight" || k === "d", rtl = getComputedStyle(antBar).direction === "rtl";
@@ -2436,7 +2455,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       } else if (act) {
         e.preventDefault();
         if (e.repeat) return;
-        if (antSel < 0) antSelect(0); else antFeed(antSel, antBar.children[antSel]);
+        if (antSel < 0) antSelect(0); else { const b = antBar.children[antSel]; antFeed(+b.dataset.k, b); }
       }
       return;
     }

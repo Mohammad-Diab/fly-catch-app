@@ -401,10 +401,12 @@ body[data-mode="ants"]{--sky-top:#9FD4F2;--sky-bot:#FFF1D2;--hill-far:#B9D98A;--
 .antbubble.wish.left .d2{left:auto;right:-14%}
 @keyframes cloudIn{0%{scale:0}60%{scale:1.15}100%{scale:1}}
 @keyframes dotIn{0%{scale:0}60%{scale:1.35}100%{scale:1}}
-.antbar{position:absolute;left:50%;translate:-50% 0;z-index:6;display:flex;gap:min(calc(var(--a) * .16),2.4vw);transition:opacity .25s,scale .3s cubic-bezier(.3,1.5,.5,1)}
+.antbar{--b:min(calc(var(--a) * .78),15vw);position:absolute;left:50%;translate:-50% 0;z-index:6;display:flex;align-items:center;gap:calc(var(--b) * .16);
+  padding:calc(var(--b) * .14);border-radius:calc(var(--b) * .34);background:linear-gradient(var(--wood-light),var(--wood) 70%,var(--wood-dark));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 4px 0 var(--wood-dark),0 8px 16px rgba(0,0,0,.2);transition:opacity .25s,scale .3s cubic-bezier(.3,1.5,.5,1)}   /* a wooden tray, nothing like the round thought cloud */
 .antbar.off{opacity:0;scale:.7;pointer-events:none}
-.antbar button{width:min(calc(var(--a) * .82),16vw);aspect-ratio:1;border:0;border-radius:50%;padding:min(calc(var(--a) * .12),2.2vw);background:#fff;
-  box-shadow:0 4px 0 #E3D3BD,0 8px 16px rgba(0,0,0,.16);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.antbar button{flex:none;width:var(--b);height:var(--b);border:0;border-radius:24%;padding:calc(var(--b) * .14);background:#FFF8EC;
+  box-shadow:0 4px 0 #C99A66,inset 0 -3px 0 rgba(0,0,0,.06);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .antbar button:focus-visible,.antbar button.sel{outline:5px solid #3FB8A8;outline-offset:3px}
 .antbar svg{width:100%;height:100%;display:block}
 @keyframes dot2Pop{0%,13%{scale:0}17%{scale:1.35}20%,88%{scale:1}92%,100%{scale:0}}
