@@ -2,26 +2,26 @@
 import { ANT_SVG, FOODS, HILL_SVG, PEEK_SVG } from "./ants/art";
 import { antLevels } from "./ants/game";
 import { drawAnt, drawFood } from "./ants/look";
-import { BF_COLORS, addPageDefs, butterflySVG, gardenFlowerSVG } from "./butterflies/art";
-import { BF_EASY, BF_LEVELS } from "./butterflies/game";
-import { bugSize, drawBug, drawGarden, drawSlot, flap, gardenGone } from "./butterflies/look";
+import { BF_COLORS, butterflySVG, gardenFlowerSVG } from "./butterflies/art";
+import { bfClear, bfFlyAway, bfNewPart, bfStep, bfTap, initButterflies } from "./butterflies/game";
+import { drawBug, drawGarden, drawSlot, gardenGone } from "./butterflies/look";
 import { LADYBUG_SVG, MUSHROOM_COLORS, mushroomSVG } from "./find/art";
 import { FIND_LEVELS } from "./find/game";
 import { buildScene } from "./find/scene";
 import { BEE_SVG, FLY_SVG } from "./flies/art";
 import { catchFly, dodge, fill, initFlies, isAlive, isBee, leaving, registerCatch, step, wiltFlower } from "./flies/game";
 import { drawBeeFlower, drawFlier, flowerGone, wingsAt } from "./flies/look";
-import { banner, endScreen, flora, fx, glass, hud, layer, lvNum, muteBtn, stage, startScreen } from "./game/dom";
+import { banner, endScreen, flora, glass, hud, layer, lvNum, muteBtn, stage, startScreen } from "./game/dom";
 import { beeAlert, burst, combo, confetti, floatPoints, initHud, levelUp, renderStars, renderStats, renderTime } from "./game/hud";
 import { STR, T, chooseLang, firstLang, loadLangs, nextLang } from "./game/lang";
 import { ALLOT, CH, LV, MULTI, TIME_PTS, isCh, sizePts } from "./game/levels";
-import { bounds, initMeasure, measure, prepareArt } from "./game/measure";
+import { bounds, initMeasure, measure } from "./game/measure";
 import { miss } from "./game/miss";
-import { NET_ART, handDrop, initNet, netToMouse, placeNet, sizeNet, swat, swoop, syncCursor, syncNetArt } from "./game/net";
+import { handDrop, initNet, netToMouse, swat, swoop, syncCursor, syncNetArt } from "./game/net";
 import { sfx } from "./game/sound";
 import { G } from "./game/state";
 import { CUP_SVG, ICONS, ICON_SPK, THEME_ICO } from "./game/svg";
-import { $, angDiff, ar, clamp, num, pick, rand, shuffle } from "./game/utils";
+import { $, ar, clamp, num, pick, rand, shuffle } from "./game/utils";
 import { addIcon, antLook, butterflyLook, drawIcons, flierLook } from "./menu/icons";
 import { moveMenu, resetMenu } from "./menu/motion";
 import { calm } from "./render/motion";
@@ -37,7 +37,7 @@ import { initNews } from "./ui/news";
   window.GAME_VERSION = VERSION;
   console.info("Fly Catcher v" + VERSION);
   // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-  const BUILD = 114;
+  const BUILD = 115;
   const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
   const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
   document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -58,385 +58,14 @@ import { initNews } from "./ui/news";
 
 
   // ================= Measurements =================
-  initMeasure({ bfMeasure, antMeasure, findMeasure, bfLayout });
+  initMeasure({ antMeasure, findMeasure });
 
   // ================= Flies =================
-  initHud({ findThings: () => findThings, bfSet: () => bfSet });
+  initHud({ findThings: () => findThings });
   initFlies({ finish });
 
   // ================= Butterfly garden =================
-  // Colours and pictures: src/butterflies/art.ts
-  addPageDefs();
-  document.querySelectorAll('[data-ico="butterfly"]').forEach(e => { e.innerHTML = butterflySVG(BF_COLORS[1]); });
-  document.querySelectorAll('[data-ico="flower"]').forEach(e => { e.innerHTML = gardenFlowerSVG(BF_COLORS[0]); });
-  // Colours a young child still mixes up: never a flower of one with butterflies of the other on screen
-  const BF_CLOSE = [["blue", "purple"]];
-  const bfClose = (a, b) => BF_CLOSE.some(([x, y]) => (a.id === x && b.id === y) || (a.id === y && b.id === x));
-  const BF_HINT_AFTER = 4;   // seconds without a match before the right butterflies glow
-  const BF_AFTER_CATCH = 2;   // seconds after a catch before the next butterfly flies in
-
-  let garden = [];   // every garden flower on screen, wilting ones too (bfFlowers holds only the ones still in play)
-  let bugs = [], bfCarries = [], bfOnClear = null, bfSpawnT = 0, bfFlowers = [], bfPartN = 1, bfSet = null, bfSeen = [], bfHintT = 0;
-  // Every part of a stage picks random colours from its level's pool: the flowers' colours, then the ones with no flower.
-  // Close colours never meet as "right" and "wrong"; among the choices left, flower colours not shown yet come first
-  // and the last part's are avoided, so every colour gets its turn
-  const bfSubsets = (a, k) => k === 0 ? [[]] : a.flatMap((x, i) => bfSubsets(a.slice(i + 1), k - 1).map(r => [x, ...r]));
-  function bfPickSet() {
-    const L = LV(), prev = bfSet ? bfSet.flowers : [], pool = BF_COLORS.slice(0, L.pool);
-    if (pool.every(k => bfSeen.includes(k))) bfSeen = [];
-    const rank = k => prev.includes(k) ? 2 : bfSeen.includes(k) ? 1 : 0;
-    let best = [], low = Infinity;
-    for (const all of bfSubsets(pool, Math.max(L.colors, L.flowers))) for (const flowers of bfSubsets(all, L.flowers)) {
-      const rest = all.filter(k => !flowers.includes(k));
-      const clash = flowers.some((a, i) => flowers.slice(i + 1).concat(rest).some(b => bfClose(a, b)));
-      const score = (clash ? 100 : 0) + flowers.reduce((t, k) => t + rank(k), 0);
-      if (score < low) { low = score; best = []; }
-      if (score === low) best.push({ flowers, rest });
-    }
-    const c = pick(best), flowers = c.flowers.slice();
-    if (Math.random() < .5) flowers.reverse();
-    bfSeen.push(...flowers.filter(k => !bfSeen.includes(k)));
-    return { flowers, all: flowers.concat(c.rest), fresh: true };
-  }
-  function bfMeasure() {
-    G.B = G.S * 1.15;
-    G.F = clamp(G.MIN * .26, 96, Math.max(190, G.MIN * .16));
-    if (G.MODE === "butterflies" && LV().flowers > 1) G.F = Math.min(G.F, (G.W / 2 - G.B * .42 - 24) / 1.24);   // two flowers and their counters fit side by side
-  }
-  const bfBand = () => ({ minX: G.B * .6, maxX: G.W - G.B * .6, minY: G.TOP_PAD + G.B * .5, maxY: Math.max(G.TOP_PAD + G.B * 1.5, G.H - G.F * 1.25 - G.B * .2) });
-  // One or two flowers, always in the same spots in the middle of the ground, so the child's eyes stay in one place
-  const bfHead = fl => ({ x: bfPartN > 1 ? G.W / 2 + (fl.i ? 1 : -1) * G.F * .68 : G.W / 2, y: G.H - G.F * (140 / 120) * .98 + G.F * (50 / 120) });
-  function bfSlot(fl, j) {
-    const h = bfHead(fl), spots = [[0, -.3], [-.3, -.12], [.3, -.12]];
-    return { x: h.x + spots[j][0] * G.F, y: h.y + spots[j][1] * G.F };
-  }
-  const bfNeed = fl => fl.per - fl.bugs.length;
-  const bfOpen = () => bfFlowers.filter(fl => bfNeed(fl) > 0);
-  function bfLayout() {
-    const fh = G.F * 140 / 120, rtl = document.documentElement.dir === "rtl", two = bfPartN > 1;
-    for (const fl of bfFlowers) {
-      const h = bfHead(fl);
-      fl.at = { x: h.x, base: G.H - fh * .98 + fh, F: G.F };
-      fl.bugs.forEach((b, j) => { if (b.state === "rest") { const p = bfSlot(fl, j); b.x = p.x; b.y = p.y; } });
-      fl.slotAt = fl.slotOn ? bfSlot(fl, fl.bugs.length) : null;
-      // The counter sits beside its flower: on the reading-end side for one flower, on the outer side for two
-      const side = two ? (fl.i ? 1 : -1) : (rtl ? -1 : 1), x = h.x + side * G.F * .56;
-      fl.count.style.setProperty("--m", G.B * .42 + "px");
-      fl.count.style.transform = `translate(${x}px,${h.y}px) translate(${side < 0 ? "-100%" : "0"},-50%)`;
-    }
-  }
-
-  // A new part of the stage: its flowers grow on an empty screen, then their butterflies fly in
-  function bfNewPart() {
-    if (G.gameOver) return;
-    if (!bfSet || !bfSet.fresh) bfSet = bfPickSet();
-    bfSet.fresh = false;
-    const ks = bfSet.flowers.slice();
-    if (Math.random() < .5) ks.reverse();   // the two flowers swap sides now and then
-    bfPartN = ks.length;
-    bfFlowers = ks.map((k, i) => {
-      const count = document.createElement("div");
-      count.className = "bcount";
-      count.style.setProperty("--k", k.d);
-      count.innerHTML = `<b class="n" dir="ltr">0/${LV().per}</b>` +
-        Array.from({ length: LV().per }, () => `<i>${butterflySVG(k, true)}</i>`).join("");
-      flora.append(count);
-      return { k, i, count, bugs: [], per: LV().per, t: 0, at: null, current: true, nudgeAt: -1, doneAt: -1, wiltAt: -1,
-        slotOn: true, slotAt: null };
-    });
-    garden.push(...bfFlowers);
-    bfMeasure(); prepareArt(); bfLayout(); bfHintT = 0;
-    bfSpawnT = .7;   // the first butterfly comes once the flower has grown
-    sfx.bfBloom();
-    bfRefill();
-  }
-  const BF_SIZES = [.9, 1, 1.12];
-  function bfSpawn(k) {
-    const size = G.B * pick(BF_SIZES);
-    const band = bfBand(), left = Math.random() < .5;
-    const b = { k, size, sz0: size, szAt: -99, szDur: .8, ph: Math.random(), flee: false, rest: false, carried: false,
-      hint: false, hintAt: 0, x: left ? -G.B * .3 : G.W + G.B * .3, y: rand(band.minY, band.maxY),
-      heading: left ? rand(-.4, .4) : Math.PI + rand(-.4, .4), turn: 0, t: rand(0, 9), wob: rand(0, 6.3),
-      state: "fly", entered: false, fleeT: 0, deg: 0, tw: null, spdK: rand(.85, 1.15), bump: 0,
-      voice: sfx.voice("butterfly"), vl: -1, vp: 9, vr: 0 };
-    b.target = b.heading;
-    bugs.push(b);
-  }
-  const bfFree = () => bugs.filter(b => (b.state === "fly" || b.state === "flee") && !b.leaving);
-  function bfLeave(b) {
-    b.state = "flee"; b.fleeT = 99; b.leaving = true; b.entered = false;
-    b.heading = b.target = b.x < G.W / 2 ? Math.PI : 0; b.rest = false; b.hint = false; b.flee = true;
-  }
-  // Every flower that still needs butterflies gets at least one of its colour in the air, never more than it still needs;
-  // the rest are colours with no flower (a full flower's colour stops coming, so it never turns "wrong").
-  // bfRefill only sends extras away; new ones fly in one at a time from bfStep
-  function bfRefill() {
-    if (G.gameOver || !G.running || !bfFlowers.length) return;
-    const want = LV().flies, others = bfSet.all.filter(c => !bfSet.flowers.includes(c));
-    for (const k of bfSet.flowers) {   // no more of a colour in the air than its flower still needs (none once it has gone)
-      const fl = bfFlowers.find(x => x.k === k);
-      bfFree().filter(b => b.k === k).slice(fl ? bfNeed(fl) : 0).forEach(bfLeave);
-    }
-    for (const fl of bfOpen()) {   // make room for a missing colour
-      const free = bfFree();
-      if (!free.some(b => b.k === fl.k) && free.length >= want) { const x = free.find(b => others.includes(b.k)); if (x) bfLeave(x); }
-    }
-  }
-  // Colour of the next butterfly to fly in, or null when none is needed
-  function bfNextKind() {
-    const free = bfFree(), open = bfOpen(), others = bfSet.all.filter(c => !bfSet.flowers.includes(c));
-    const seen = c => free.filter(b => b.k === c).length;
-    const short = open.filter(fl => seen(fl.k) < bfNeed(fl)), missing = short.filter(fl => !seen(fl.k));
-    const wrongInAir = free.some(b => others.includes(b.k));
-    if (missing.length && others.length && !wrongInAir && Math.random() < .5) return pick(others);   // so there is a choice to make, even for a quick child
-    if (missing.length) return pick(missing).k;
-    if (others.length && (!short.length || Math.random() >= .35)) { const few = Math.min(...others.map(seen)); return pick(others.filter(c => seen(c) === few)); }
-    return short.length ? pick(short).k : null;
-  }
-  // Butterflies arrive one by one, never all at once, and the sky never holds more than the level allows
-  function bfSpawnStep(dt) {
-    if (G.gameOver || !G.running || !bfFlowers.length || (bfSpawnT -= dt) > 0) return;
-    const inAir = bugs.filter(b => b.state === "fly" || b.state === "flee").length;
-    const k = inAir < LV().flies ? bfNextKind() : null;
-    if (k) { bfSpawn(k); bfSpawnT = rand(1, 1.8); } else bfSpawnT = .25;
-  }
-  function bfStep(dt) {
-    const band = bfBand(), sk = clamp(G.MIN / 700, .7, 1.2), speed = LV().speed;
-    bfSpawnStep(dt);
-    bfCarries.slice().forEach(c => bfCarryStep(c, dt));
-    for (const b of bugs) {
-      b.t += dt; flap(b, dt);
-      if (b.state === "fly" || b.state === "flee") {
-        if (b.state === "flee" && (b.fleeT -= dt) <= 0) { b.state = "fly"; b.flee = false; }
-        if (b.state === "fly" && (b.turn -= dt) <= 0) {
-          b.target = Math.atan2(rand(band.minY, band.maxY) - b.y, rand(band.minX, band.maxX) - b.x);
-          b.turn = rand(1.2, 2.6);
-        }
-        b.heading += clamp(angDiff(b.target, b.heading), -1.8 * dt, 1.8 * dt);
-        const sp = b.leaving ? Math.max(speed * sk * 5, G.MIN * .6)   // leaving ones clear the screen quickly
-          : speed * sk * b.spdK * (b.state === "flee" ? 3.4 : 1);
-        b.x += Math.cos(b.heading) * sp * dt;
-        b.y += Math.sin(b.heading) * sp * dt + Math.cos(b.t * 4.2 + b.wob) * G.B * .55 * dt;   // gentle up-and-down flutter
-        if (!b.entered) { if (!b.leaving && b.x > band.minX && b.x < band.maxX) b.entered = true; }
-        else {
-          if (b.x < band.minX || b.x > band.maxX) { b.x = clamp(b.x, band.minX, band.maxX); b.heading = Math.PI - b.heading; b.target = b.heading; }
-          if (b.y < band.minY || b.y > band.maxY) { b.y = clamp(b.y, band.minY, band.maxY); b.heading = -b.heading; b.target = b.heading; }
-        }
-        const lean = clamp(angDiff(b.heading, -Math.PI / 2), -.6, .6) * 180 / Math.PI;
-        b.deg += (lean - b.deg) * Math.min(1, dt * 3);
-        if (b.leaving && (b.x < -G.B || b.x > G.W + G.B || b.y < -G.B)) b.gone = true;
-      } else if (b.state === "toFlower") {
-        b.deg += -b.deg * Math.min(1, dt * 4);   // moved by its carry, below
-      } else if (b.state === "rest") {
-        b.deg = Math.sin(b.t * 1.3 + b.wob) * 4;
-      }
-    }
-    bfCollide(dt);
-    if (bugs.some(b => b.gone)) bugs = bugs.filter(b => { if (b.gone && b.voice) b.voice.stop(); return !b.gone; });
-    if (bfOnClear && !bugs.length) { const fn = bfOnClear; bfOnClear = null; fn(); }
-    if (bfFlowers.length && G.running) {
-      bfHintT += dt;
-      if (bfHintT > BF_HINT_AFTER) {
-        const ks = bfOpen().map(fl => fl.k);
-        bfFree().forEach(b => { const on = ks.includes(b.k); if (on && !b.hint) b.hintAt = b.t; b.hint = on; });
-      }
-    }
-  }
-  // Soft collisions between flying butterflies: no overlap, each turns away (carried and resting ones are left alone)
-  function bfCollide(dt) {
-    const act = bugs.filter(b => b.state === "fly" || b.state === "flee");
-    act.forEach(b => { if (b.bump > 0) b.bump -= dt; });
-    for (let i = 0; i < act.length; i++) for (let j = i + 1; j < act.length; j++) {
-      const a = act[i], c = act[j], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || .001;
-      const min = (a.size + c.size) * .5;   // wings fill nearly the whole box, so keep the boxes apart
-      if (d >= min) continue;
-      const nx = dx / d, ny = dy / d, push = (min - d) / 2;
-      a.x -= nx * push; a.y -= ny * push; c.x += nx * push; c.y += ny * push;
-      for (const [b, away] of [[a, Math.atan2(-ny, -nx)], [c, Math.atan2(ny, nx)]]) {
-        if (b.bump > 0 || b.leaving) continue;
-        b.heading = b.target = away + rand(-.4, .4); b.turn = rand(.8, 1.4); b.bump = .5;
-      }
-    }
-  }
-  // One swing can scoop several butterflies: the net sweeps up through them in one quick move, carries them in its bag
-  // and tips them out onto the flower
-  const SWING = .16, CARRY = .6, RELEASE = .5;
-  const BAG_SPOTS = [[0, 0], [-.3, -.14], [.3, -.14], [0, -.32]];   // where each one sits in the bag, in hoop radii
-  function bfCatch(list, fl) {
-    const art = NET_ART.butterfly, k = G.NET_R / art.r;
-    const net = document.createElement("div");
-    net.className = "net carry"; net.innerHTML = art.svg;
-    net.style.transformOrigin = `${art.hx / 2}% ${art.hy / 2}%`;
-    net.style.opacity = 0;
-    sizeNet(net); fx.appendChild(net);
-    const cx = list.reduce((a, b) => a + b.x, 0) / list.length, cy = list.reduce((a, b) => a + b.y, 0) / list.length;
-    const bag = { x: -4 * k, y: 52 * k };   // middle of the cloth bag, below the hoop
-    const end = { x: cx - bag.x, y: cy - bag.y };   // hoop where the bag holds them
-    const c = { fl, net, bag, t: 0, out: false, members: [],
-      start: { x: end.x + G.NET_R * .35, y: cy + G.NET_R * 1.25 }, end };   // comes up from below and sweeps through
-    const small = G.B * (list.length > 1 ? .5 : .6);   // small enough to sit inside the bag
-    list.forEach((b, i) => {
-      const j = fl.bugs.length;
-      fl.bugs.push(b);
-      b.state = "toFlower"; b.hint = false; b.flee = true; b.carried = true;   // flutters hard while caught
-      bugSize(b, small);
-      b.tw = c;
-      c.members.push({ b, j, x0: b.x, y0: b.y, off: BAG_SPOTS[i % BAG_SPOTS.length] });
-    });
-    bfCarries.push(c);
-    bfCarryStep(c, 0);
-    bfSpawnT = Math.max(bfSpawnT, BF_AFTER_CATCH);   // a calm moment: the next one only comes once this one is on its way
-    sfx.bfCatch();
-    bugs.forEach(x => { x.hint = false; }); bfHintT = 0;
-    if (fl.bugs.length >= fl.per) { fl.slotOn = false; fl.slotAt = null; }
-    else bfLayout();
-    bfRefill();
-  }
-  function bfCarryStep(c, dt) {
-    c.t += dt;
-    const t = c.t, top = bfSlot(c.fl, 0), above = { x: top.x + G.B * .15, y: top.y - G.B * 1.1 };
-    let h, rot = 0;
-    if (t < SWING) {   // quick upward scoop; the butterflies drop into the bag as the hoop passes
-      const u = t / SWING;
-      h = { x: c.start.x + (c.end.x - c.start.x) * u, y: c.start.y + (c.end.y - c.start.y) * u };
-      rot = 30 - 36 * u;
-      c.net.style.opacity = Math.min(1, u * 3);
-    } else if (t < SWING + CARRY) {   // keeps its upward momentum, then arcs over to the flower and slows down
-      const u = (t - SWING) / CARRY, e = Math.sin(u * Math.PI / 2), p = c.end;
-      const q = { x: p.x + (above.x - p.x) * .35, y: Math.min(p.y, above.y) - G.NET_R * 1.2 };
-      h = { x: (1 - e) ** 2 * p.x + 2 * (1 - e) * e * q.x + e * e * above.x,
-            y: (1 - e) ** 2 * p.y + 2 * (1 - e) * e * q.y + e * e * above.y };
-      rot = -6 * (1 - e);
-      c.net.style.opacity = 1;
-    } else {
-      h = above;
-      if (!c.out) {
-        c.out = true;
-        c.net.animate([{ rotate: "0deg", opacity: 1 }, { rotate: "30deg", opacity: 0 }], { duration: RELEASE * 1000, easing: "ease-in", fill: "forwards" });
-        c.members.forEach(m => { m.b.flee = false; bugSize(m.b, G.B * .9); });
-      }
-    }
-    if (!c.out) c.net.style.rotate = rot + "deg";
-    placeNet(c.net, h.x, h.y);
-    const u = c.out ? Math.min(1, (t - SWING - CARRY) / RELEASE) : 0, e = 1 - Math.pow(1 - u, 3);
-    for (const m of c.members) {
-      const b = m.b, g = { x: h.x + c.bag.x + m.off[0] * G.NET_R, y: h.y + c.bag.y + m.off[1] * G.NET_R };
-      if (t < SWING) {
-        const w = clamp((t / SWING - .25) / .75, 0, 1), s = w * w * (3 - 2 * w);
-        b.x = m.x0 + (g.x - m.x0) * s; b.y = m.y0 + (g.y - m.y0) * s;
-      } else if (!c.out) {
-        b.x = g.x + Math.sin(t * 22 + m.j) * 2; b.y = g.y;
-      } else {
-        const slot = bfSlot(c.fl, m.j);
-        b.x = g.x + (slot.x - g.x) * e; b.y = g.y + (slot.y - g.y) * e - Math.sin(Math.PI * u) * G.B * .35;
-      }
-    }
-    if (u >= 1) {
-      c.net.remove();
-      bfCarries = bfCarries.filter(x => x !== c);
-      c.members.forEach(m => bfLand(m.b, m.j));
-    }
-  }
-  function bfLand(b, j) {
-    b.state = "rest"; b.carried = false; b.rest = true;
-    const fl = b.tw.fl, mini = fl.count.querySelectorAll("i")[j], n = fl.count.querySelector(".n");
-    if (mini) { mini.innerHTML = butterflySVG(fl.k); mini.classList.add("on"); }
-    n.textContent = `${fl.bugs.filter(x => x.state === "rest").length}/${fl.per}`;
-    n.classList.remove("pop"); void n.offsetWidth; n.classList.add("pop");
-    sfx.bfLand();
-    if (bfFlowers.includes(fl) && !fl.done && !bfNeed(fl) && fl.bugs.every(x => x.state === "rest")) bfFlowerFull(fl);
-  }
-  // Runs once every butterfly has left the screen
-  function bfWhenClear(fn) { if (bugs.length) bfOnClear = fn; else fn(); }
-  // Waits, holding through a pause, and gives up if the game was left or restarted meanwhile
-  function bfLater(fn, ms) {
-    const g = G.gen;
-    setTimeout(function go() {
-      if (g !== G.gen || G.gameOver) return;
-      if (G.paused) { G.resumeQueue.push(go); return; }
-      fn();
-    }, ms);
-  }
-  // Wilts a flower away while its own butterflies fly off upward
-  function bfWilt(fl, then) {
-    fl.wiltAt = fl.t; fl.count.classList.add("gone");
-    fl.bugs.forEach(b => {
-      b.state = "flee"; b.fleeT = 99; b.leaving = true; b.entered = false;
-      b.heading = b.target = -Math.PI / 2 + rand(-.9, .9); b.rest = false; b.flee = true;
-    });
-    bfLater(() => { garden = garden.filter(x => x !== fl); fl.count.remove(); if (then) then(); }, 650);
-  }
-  // A full flower cheers and earns its HUD star. With two flowers, a full one wilts away on its own so the child's eyes
-  // move to the one still waiting; the part ends when every flower is full
-  function bfFlowerFull(fl) {
-    fl.done = true;
-    fl.current = false; fl.doneAt = fl.t;
-    const h = bfHead(fl); burst(h.x, h.y, G.F * .6);
-    sfx.bfDone();
-    G.caughtInLevel++;
-    renderStars(true);
-    if (bfFlowers.every(x => x.done)) { bfPartDone(); return; }
-    bfFlowers = bfFlowers.filter(x => x !== fl);
-    bfRefill();
-    bfLater(() => bfWilt(fl), 900);
-  }
-  // The other butterflies leave, then the flowers wilt away with their own.
-  // The next flowers only grow once the screen is empty, so each part of a stage starts fresh
-  function bfPartDone() {
-    const done = bfFlowers;
-    bfFlowers = [];
-    bfFlyAway();
-    bfLater(() => {
-      done.forEach((fl, i) => bfWilt(fl, i ? null : () => {
-        const up = G.caughtInLevel >= LV().goal;
-        if (up && G.level >= (G.bfPick ? BF_LEVELS : BF_EASY).length - 1) { finish(); return; }
-        const g = G.gen;
-        bfWhenClear(() => {
-          if (g !== G.gen || G.gameOver) return;
-          if (!up) { bfLater(bfNewPart, 350); return; }
-          G.level++; G.caughtInLevel = 0;
-          bfSet = bfPickSet();   // before the banner, so its mini butterflies show the first part's colours
-          levelUp();
-          bfLater(bfNewPart, 2100);
-        });
-      }));
-    }, 900);
-  }
-  // Scares a butterfly a little way off from the net
-  function bfShoo(b, px, py) {
-    b.state = "flee"; b.fleeT = .7; b.flee = true;
-    b.heading = b.target = Math.atan2(b.y - py, b.x - px) + rand(-.3, .3);
-  }
-  // A colour with no flower gets the same alert as a bee: badge, red edge glow and the "nuh-uh" sound
-  function bfWrong(b, px, py) {
-    bfShoo(b, px, py);
-    bfFlowers.forEach(fl => { fl.nudgeAt = fl.t; });
-    beeAlert(b.x, b.y, "wrongBf");
-    miss.sayNow();
-  }
-  function bfTap(px, py) {
-    const dist = b => Math.hypot(b.x - px, b.y - py);
-    const near = bfFree().filter(b => dist(b) < G.NET_R + G.B * .35).sort((a, b) => dist(a) - dist(b));
-    if (!near.length) return false;
-    const home = b => bfFlowers.find(fl => fl.k === b.k && bfNeed(fl) > 0);
-    const first = near.find(home);
-    if (first) {   // every butterfly under the net that belongs to the nearest one's flower is caught; the others just flutter off
-      const fl = home(first), good = near.filter(b => b.k === fl.k).slice(0, bfNeed(fl));
-      near.filter(b => !good.includes(b)).forEach(b => bfShoo(b, px, py));
-      bfCatch(good, fl);
-      if (good.length > 1) combo(px, py, good.length);
-      return true;
-    }
-    const wrong = near.find(b => !bfSet.flowers.includes(b.k));
-    if (wrong) bfWrong(wrong, px, py);
-    near.filter(b => b !== wrong).forEach(b => bfShoo(b, px, py));   // a full flower's colour just flutters off, no alert
-    return false;
-  }
-  function bfFlyAway() { bugs.filter(b => b.state === "fly" || b.state === "flee").forEach(bfLeave); }
-  function bfClear() {
-    bugs.forEach(b => { if (b.voice) b.voice.stop(); if (b.tw && b.tw.net) b.tw.net.remove(); });
-    bugs = []; bfCarries = []; bfOnClear = null; bfFlowers = []; garden = []; bfSet = null; bfSeen = [];
-  }
+  initButterflies({ finish });
 
   // ================= Feed the ants =================
   const ANT_MAX_FOOD = 2, ANT_PEEK_AFTER = 6, ANT_HUNGRY_AFTER = 12;
@@ -1534,17 +1163,17 @@ import { initNews } from "./ui/news";
     }
   }
   function drawStage() {
-    if (!stage.begin(G.flies.length > 0 || G.beeFlowers.length > 0 || bugs.length > 0 || garden.length > 0 || ants.length > 0 || foods.length > 0)) return;
+    if (!stage.begin(G.flies.length > 0 || G.beeFlowers.length > 0 || G.bugs.length > 0 || G.garden.length > 0 || ants.length > 0 || foods.length > 0)) return;
     const x = stage.x, d = stage.dpr;
     for (const fl of G.beeFlowers) drawBeeFlower(x, fl);
-    for (const fl of garden) if (!gardenGone(fl)) drawGarden(x, fl);
-    for (const fl of garden) if (fl.slotAt) drawSlot(x, fl.k, fl.slotAt.x, fl.slotAt.y, G.B * .9, fl.t);
-    for (const b of bugs) drawBug(x, b, sha);
+    for (const fl of G.garden) if (!gardenGone(fl)) drawGarden(x, fl);
+    for (const fl of G.garden) if (fl.slotAt) drawSlot(x, fl.k, fl.slotAt.x, fl.slotAt.y, G.B * .9, fl.t);
+    for (const b of G.bugs) drawBug(x, b, sha);
     if (ants.length || foods.length) drawAnts(x);
     for (const f of G.flies) if (!f.top) drawFlier(x, f, G.S * f.sc, sha, d);
     for (const f of G.flies) if (f.top) drawFlier(x, f, G.S * f.sc, sha, d);   // a caught fly stays in front
   }
-  if (dev) window.__fc = { flies: () => G.flies, bugs: () => bugs, ants: () => ants, foods: () => foods, find: () => findThings, decos: () => findDecos, glass, stage };
+  if (dev) window.__fc = { flies: () => G.flies, bugs: () => G.bugs, ants: () => ants, foods: () => foods, find: () => findThings, decos: () => findDecos, glass, stage };
   let last = 0, lastLight = 0;
   const FLY_BUZZ = .024;   // single fly volume
   const BEE_BUZZ = .0113;   // tuned 25% clearer than one fly
@@ -1583,14 +1212,14 @@ import { initNews } from "./ui/news";
       }
     }
     if (!G.paused && !document.hidden && G.flies.length) step(dt);
-    if (!G.paused && !document.hidden && (bugs.length || bfFlowers.length)) bfStep(dt);
+    if (!G.paused && !document.hidden && (G.bugs.length || G.bfFlowers.length)) bfStep(dt);
     if (!G.paused && !document.hidden && G.MODE === "ants" && (G.running || ants.length)) antStep(dt);
     if (!G.paused && !document.hidden && G.MODE === "find" && G.running) findStep(dt);
     if (!G.paused && !document.hidden) {
       cloudDt += dt;
       if (!menu || menuTick) { moveClouds(cloudDt); cloudDt = 0; }
       for (const fl of G.beeFlowers) fl.t += dt;
-      for (const fl of garden) fl.t += dt;
+      for (const fl of G.garden) fl.t += dt;
     }
     if (G.beeFlowers.some(flowerGone)) G.beeFlowers = G.beeFlowers.filter(fl => !flowerGone(fl));
     if (t - lastLight > 100) { lastLight = t; updateLight(); }   // 10 times a second is enough
@@ -1606,7 +1235,7 @@ import { initNews } from "./ui/news";
       if (Math.abs(lv - f.vl) > .0005 || Math.abs(p - f.vp) > .02) { f.vl = lv; f.vp = p; f.voice.set(lv, p); }
     }
     // Butterflies flutter softly while flying, faster when scared or carried, and go quiet on their flower
-    for (const b of bugs) {
+    for (const b of G.bugs) {
       if (!b.voice) continue;
       const fast = b.flee, still = b.state === "rest";
       const lv = G.paused || still ? 0 : BF_FLUTTER * Math.sqrt(b.size / G.B) * (b.state === "toFlower" ? .7 : 1);

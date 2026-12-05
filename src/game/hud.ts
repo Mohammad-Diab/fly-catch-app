@@ -1,5 +1,5 @@
 import { ANT_SVG } from "../ants/art";
-import { BF_COLORS, butterflySVG, type BfColor } from "../butterflies/art";
+import { BF_COLORS, butterflySVG } from "../butterflies/art";
 import { bfLV } from "../butterflies/game";
 import { FLY_SVG } from "../flies/art";
 import { banner, fx, glass, lvNum, starsEl } from "./dom";
@@ -12,7 +12,6 @@ import { $, ar, clamp, num, rand } from "./utils";
 
 export interface HudDeps {
   findThings(): { wanted: boolean; svg(): string }[];
-  bfSet(): { all: BfColor[] } | null;
 }
 let deps: HudDeps;
 export function initHud(d: HudDeps) { deps = d; }
@@ -124,10 +123,9 @@ export function renderStars(pop: boolean) {
 export function levelUp() {
   lvNum.textContent = ar(G.level + 1);
   if (isCh()) { G.timeLeft += ALLOT[G.level]; G.shownTime = -1; renderTime(); }
-  const bfSet = deps.bfSet();
   const minis = G.MODE === "find" ? deps.findThings().filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
     Array.from({ length: LV().flies }, (_, i) =>
-      `<span class="mini">${G.MODE === "butterflies" ? butterflySVG((bfSet ? bfSet.all : BF_COLORS)[i % bfLV().colors]) : G.MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
+      `<span class="mini">${G.MODE === "butterflies" ? butterflySVG((G.bfSet ? G.bfSet.all : BF_COLORS)[i % bfLV().colors]) : G.MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
   banner.innerHTML = `<div class="inner">
         <div class="b-title">${T("cheers")[G.level] || T("cheers")[1]}</div>
         <div class="b-flies">${minis}</div>

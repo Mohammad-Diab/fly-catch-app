@@ -1,3 +1,4 @@
+import type { BfSet, Bug, GardenFlower } from "../butterflies/game";
 import type { Fly } from "../flies/game";
 import type { BeeFlower } from "../flies/look";
 
@@ -17,6 +18,8 @@ export const G = {
   clock: 0, timeLeft: 0, shownTime: -1, lowTick: -1,
   score: 0, streak: 0, bestStreak: 0, swings: 0, goodSwings: 0,
   flies: [] as Fly[], beeFlowers: [] as BeeFlower[], lastKind: "fly" as Fly["kind"],
+  // Butterfly garden: butterflies on screen, every garden flower on screen (wilting ones too), the flowers still in play, this part's colours
+  bugs: [] as Bug[], garden: [] as GardenFlower[], bfFlowers: [] as GardenFlower[], bfSet: null as BfSet | null,
   // The mouse (or the keyboard net): the cursor net shows while aiming at the play area
   usingMouse: false, mouseIn: false, overUI: false, swooping: false, lastMouse: null as { x: number; y: number } | null,
 };
