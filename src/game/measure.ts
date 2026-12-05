@@ -4,6 +4,7 @@ import { wantAnts, wantFoods } from "../ants/look";
 import { BF_COLORS } from "../butterflies/art";
 import { bfLV, bfLayout, bfMeasure } from "../butterflies/game";
 import { wantBugs, wantGarden, wantSlots } from "../butterflies/look";
+import { findMeasure } from "../find/game";
 import { PETALS } from "../flies/art";
 import { wantFliers, wantFlowers, type Kind } from "../flies/look";
 import { sizeIcons } from "../menu/icons";
@@ -14,12 +15,6 @@ import { cursorNet, sizeNet } from "./net";
 import { G } from "./state";
 import { clamp } from "./utils";
 
-export interface MeasureDeps {
-  findMeasure(): void;
-}
-let deps: MeasureDeps;
-export function initMeasure(d: MeasureDeps) { deps = d; }
-
 export function measure() {
   const r = glass.getBoundingClientRect();
   G.W = r.width; G.H = r.height; G.MIN = Math.min(G.W, G.H);
@@ -29,7 +24,7 @@ export function measure() {
   G.TOP_PAD = hud.getBoundingClientRect().height + 12;   // includes CSS zoom on large screens
   glass.style.setProperty("--fly", G.S + "px");
   stage.resize(G.W, G.H);
-  bfMeasure(); antMeasure(); deps.findMeasure(); prepareArt(); bfLayout();
+  bfMeasure(); antMeasure(); findMeasure(); prepareArt(); bfLayout();
   sizeNet(cursorNet);
   fitCards(); sizeIcons();
 }

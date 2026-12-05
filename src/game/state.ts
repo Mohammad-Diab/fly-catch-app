@@ -1,5 +1,6 @@
 import type { Ant, Food } from "../ants/game";
 import type { BfSet, Bug, GardenFlower } from "../butterflies/game";
+import type { FindDeco, FindThing } from "../find/game";
 import type { Fly } from "../flies/game";
 import type { BeeFlower } from "../flies/look";
 
@@ -23,6 +24,8 @@ export const G = {
   bugs: [] as Bug[], garden: [] as GardenFlower[], bfFlowers: [] as GardenFlower[], bfSet: null as BfSet | null,
   // Feed the ants and What does the ant want: ants on the ground, food on the ground or carried
   ants: [] as Ant[], foods: [] as Food[],
+  // Search: the things hidden in this picture, and the decorations a tap on shows the usual mistake
+  findThings: [] as FindThing[], findDecos: [] as FindDeco[],
   // The mouse (or the keyboard net): the cursor net shows while aiming at the play area
   usingMouse: false, mouseIn: false, overUI: false, swooping: false, lastMouse: null as { x: number; y: number } | null,
 };

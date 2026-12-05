@@ -10,12 +10,6 @@ import { G } from "./state";
 import { STAR_SVG } from "./svg";
 import { $, ar, clamp, num, rand } from "./utils";
 
-export interface HudDeps {
-  findThings(): { wanted: boolean; svg(): string }[];
-}
-let deps: HudDeps;
-export function initHud(d: HudDeps) { deps = d; }
-
 const SPARK = ["#FFC93C", "#FF6B8A", "#FFFFFF", "#7CD4FF", "#9BE36D"];
 export function burst(x: number, y: number, Z = G.S) {
   const ring = document.createElement("span");
@@ -123,7 +117,7 @@ export function renderStars(pop: boolean) {
 export function levelUp() {
   lvNum.textContent = ar(G.level + 1);
   if (isCh()) { G.timeLeft += ALLOT[G.level]; G.shownTime = -1; renderTime(); }
-  const minis = G.MODE === "find" ? deps.findThings().filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
+  const minis = G.MODE === "find" ? G.findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
     Array.from({ length: LV().flies }, (_, i) =>
       `<span class="mini">${G.MODE === "butterflies" ? butterflySVG((G.bfSet ? G.bfSet.all : BF_COLORS)[i % bfLV().colors]) : G.MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
   banner.innerHTML = `<div class="inner">
