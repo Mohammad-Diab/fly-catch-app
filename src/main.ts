@@ -1067,18 +1067,18 @@ import { moveMenu, resetMenu } from "./menu/motion";
   addIcon($("antBtn").querySelector(".ico"), antLook, icoShadow);
 
   // ================= Search =================
-  // A garden picture with things hidden in it (src/find/scene.ts); the strip at the top shows what to find, in any
-  // order. A thing that isn't wanted shakes; each wanted one gets a ring and a star. Later levels hide more, smaller
-  // things, and from level 4 one kind comes in several colours, so the colour matters
-  // Each level is three rounds in its picture; a round's star comes once everything in the strip is found
+  // A garden picture with things hidden in it (src/find/scene.ts); the strip at the top asks for one thing at a time,
+  // with a big number for how many of it still hide in the picture (one to `many`). Anything else shakes, even what is asked next.
+  // Later levels hide more, smaller things, and from level 4 one kind comes in several colours, so the colour matters
+  // Each level is three rounds in its picture; a round's star comes once everything asked for is found
   const FIND_LEVELS = [
-    { goal: 3, find: 3, things: 4, colors: false, size: 1.7, flies: 3 },
-    { goal: 3, find: 4, things: 6, colors: false, size: 1.5, flies: 3 },
-    { goal: 3, find: 5, things: 8, colors: false, size: 1.35, flies: 3 },
-    { goal: 3, find: 5, things: 9, colors: true, size: 1.25, flies: 3 },
-    { goal: 3, find: 6, things: 11, colors: true, size: 1.15, flies: 3 },
+    { goal: 3, find: 3, things: 4, many: 1, colors: false, size: 1.7, flies: 3 },
+    { goal: 3, find: 3, things: 5, many: 2, colors: false, size: 1.5, flies: 3 },
+    { goal: 3, find: 4, things: 7, many: 2, colors: false, size: 1.35, flies: 3 },
+    { goal: 3, find: 4, things: 8, many: 3, colors: true, size: 1.25, flies: 3 },
+    { goal: 3, find: 5, things: 9, many: 3, colors: true, size: 1.15, flies: 3 },
   ];
-  const FIND_HINT = 6, FIND_HINT_AGAIN = 4;
+  const FIND_HINT = 10, FIND_HINT_AGAIN = 4;
   // Every picture there is to find, by kind; a kind with several pictures comes in colours
   const FIND_KINDS = [
     { kind: "fly", all: [() => FLY_SVG] },
@@ -1091,7 +1091,9 @@ import { moveMenu, resetMenu } from "./menu/motion";
     ...FOODS.map((f, i) => ({ kind: "food" + i, all: [() => f] })),
   ];
   let findGround = null, findList = null, findThings = [], findSeed = 1, findWait = 0, findNextHint = FIND_HINT;
-  let findClock = 0, findLater = [], findSel = -1, findBusy = false, findDecos = [];
+  let findClock = 0, findLater = [], findSel = -1, findBusy = false, findDecos = [], findAsk = [], findAt = 0, findAsked = new Map(), findLast = new Set();
+  // What was asked least comes first, never what the last round asked; the ladybug comes twice as often as the rest
+  const findDue = kind => (findAsked.get(kind) ?? 0) / (kind === "ladybug" ? 2 : 1) + Math.random() * .9 + (findLast.has(kind) ? 2 : 0);
   const findAfter = (sec, fn) => findLater.push({ at: findClock + sec, fn });   // game time, so it waits while paused
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // Up to n points in a box, each at least `gap` from the others and from `avoid`
@@ -1107,13 +1109,15 @@ import { moveMenu, resetMenu } from "./menu/motion";
   const findStripH = () => findUnit() * .15;
   // Pictures to hide: one random colour per kind in the first levels; later one kind in two or three colours as well
   // Only as many of each sort as the picture has places for (a forest has few spots for food, a picnic many)
+  // Then what is asked for, in order, and how many of each: some twice or three times, from level 2
   function findPick3(spots) {
     const room = { bug: 0, flower: 0, mushroom: 0, food: 0 }, used = { bug: 0, flower: 0, mushroom: 0, food: 0 };
     for (const s of spots) room[s.fits.length === 1 ? s.fits[0] : s.fits.find(f => f !== "bug") ?? "bug"]++;
     const fits = o => { const f = findFit(o); if (used[f] >= room[f]) return false; used[f]++; return true; };
     const all = [];
     for (const g of FIND_KINDS) g.all.forEach((svg, i) => all.push({ key: g.kind + i, kind: g.kind, svg }));
-    shuffle(all);
+    const due = new Map(shuffle(all).map(o => [o.kind, findDue(o.kind)]));
+    all.sort((a, b) => due.get(a.kind) - due.get(b.kind));
     const out = [], kinds = new Set();
     if (LV().colors) {
       const g = shuffle(FIND_KINDS.filter(g => g.all.length > 1))[0];
@@ -1121,22 +1125,49 @@ import { moveMenu, resetMenu } from "./menu/motion";
       kinds.add(g.kind);
     }
     for (const o of all) if (out.length < LV().things && !kinds.has(o.kind) && fits(o)) { out.push(o); kinds.add(o.kind); }
-    return out;
+    const ask = [...out].sort((a, b) => due.get(a.kind) - due.get(b.kind)).slice(0, LV().find);
+    const twin = o => out.some(x => x !== o && x.kind === o.kind);
+    if (LV().colors && !ask.some(twin) && twin(out[0])) ask[0] = out[0];   // one of the coloured ones
+    const kept = out.length;
+    findLast = new Set(ask.map(o => o.kind));
+    ask.forEach(o => findAsked.set(o.kind, (findAsked.get(o.kind) ?? 0) + 1));
+    ask.forEach(o => { for (let c = Math.floor(Math.random() * LV().many); c > 0; c--) if (fits(o)) out.push({ ...o }); });
+    if (LV().many > 1 && out.length === kept) shuffle([...ask]).some(o => fits(o) && out.push({ ...o }));   // at least one twice
+    return { things: out, ask: shuffle(ask) };
   }
   function findLayout(wait = .5) {   // the strip comes after the level banner has gone
     findSeed = (Math.random() * 1e9) | 0; findSel = -1; findBusy = true;
-    const scene = buildScene(W, H, findSeed, TOP_PAD + findStripH(), level);
-    findThings = findPick3(scene.spots).map(o => ({ ...o, spot: null, wanted: false, found: false }));
+    const scene = buildScene(W, H, findSeed, TOP_PAD + findStripH(), level), pick = findPick3(scene.spots);
+    findThings = pick.things.map(o => ({ ...o, spot: null, wanted: false, found: false }));
     findSeat(scene.spots);
     findThings = findThings.filter(t => t.spot);
-    shuffle(findThings).slice(0, LV().find).forEach(t => { t.wanted = true; });
-    if (LV().colors && !findThings.some(t => t.wanted && findThings.some(o => o !== t && o.kind === t.kind))) {   // one of the coloured ones is wanted
-      const c = findThings.find(t => findThings.some(o => o !== t && o.kind === t.kind)), w = findThings.find(t => t.wanted);
-      if (c && w) { w.wanted = false; c.wanted = true; }
-    }
+    findAsk = pick.ask.map(o => ({ key: o.key, svg: o.svg, n: findThings.filter(t => t.key === o.key).length, got: 0 })).filter(a => a.n);
+    findAt = 0;
+    findWanted();
+    const old = findGround.querySelector(".fscene");
     findDraw();
+    if (old) findSlide(old);
     findList.classList.remove("on");
     findAfter(wait, () => { findList.classList.add("on"); findWait = 0; findNextHint = FIND_HINT; findBusy = false; sfx.antPeek(); });
+  }
+  const findWanted = () => findThings.forEach(t => { t.wanted = t.key === findAsk[findAt]?.key; });
+  function findStrip() {
+    const a = findAsk[findAt];
+    findList.innerHTML = a ? `<span class="${a.got >= a.n ? "done" : ""}">${a.svg()}<b class="fnum">${ar(Math.max(1, a.n - a.got))}</b></span>` : "";   // how many are still hiding
+  }
+  // The new picture slides in and pushes the old one out: left to right in Arabic, right to left in English
+  function findSlide(old) {
+    const now = findGround.querySelector(".fscene");
+    if (calm.matches || !now) return;
+    const bar = document.createElement("i"); bar.className = "fbar";
+    findGround.prepend(old); findGround.append(bar);
+    const g = Math.round(Math.min(26, Math.max(14, W * .022))), d = document.documentElement.dir === "rtl" ? 1 : -1;
+    const o = { duration: 750, easing: "cubic-bezier(.65,0,.35,1)" }, go = d * (W + g), x0 = d > 0 ? -g : W;   // a wooden bar between the two
+    bar.style.width = g + "px";
+    const done = () => { old.remove(); bar.remove(); };
+    old.animate([{ transform: "translateX(0)" }, { transform: `translateX(${go}px)` }], o).finished.then(done, done);
+    bar.animate([{ transform: `translateX(${x0}px)` }, { transform: `translateX(${x0 + go}px)` }], o);
+    now.animate([{ transform: `translateX(${-go}px)` }, { transform: "translateX(0)" }], o);
   }
   // Each thing to a free place that suits it: bugs on leaves, bark and rails, flowers and mushrooms in the ground, food on the cloth
   const findFit = t => t.kind === "flower" ? "flower" : t.kind === "mushroom" ? "mushroom" : t.kind.startsWith("food") ? "food" : "bug";
@@ -1168,7 +1199,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     findThings.forEach((t, i) => { t.el = t.found ? null : findGround.querySelector(`.fthing[data-i="${i}"]`); });
     findList.style.top = TOP_PAD + "px";
     findList.style.setProperty("--z", findStripH() + "px");
-    findList.innerHTML = findThings.filter(t => t.wanted).map(t => `<span class="${t.found ? "done" : ""}" data-key="${t.key}">${t.svg()}</span>`).join("");
+    findStrip();
     findThings.forEach((t, i) => t.el?.classList.toggle("sel", i === findSel));
   }
   function findStart() {
@@ -1180,7 +1211,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   }
   function findClear() {
     findList?.remove(); findGround?.remove();
-    findGround = findList = null; findThings = []; findLater = []; findClock = 0; findSel = -1; findBusy = false;
+    findGround = findList = null; findThings = []; findAsk = []; findAt = 0; findLater = []; findClock = 0; findSel = -1; findBusy = false;
   }
   function findMeasure() {
     if (!findGround || !findThings.length) return;
@@ -1198,7 +1229,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
       const t = findThings.find(t => t.wanted && !t.found);
       if (!t?.el) return;
       t.el.classList.remove("hint"); void t.el.getBBox(); t.el.classList.add("hint");
-      const pic = findList.querySelector(`[data-key="${t.key}"]`);
+      const pic = findList.querySelector("span:not(.done)");
       pic?.classList.remove("hint"); void pic?.offsetWidth; pic?.classList.add("hint");
     }
   }
@@ -1234,12 +1265,24 @@ import { moveMenu, resetMenu } from "./menu/motion";
     el.classList.remove("hint", "sel"); el.classList.add("found");
     setTimeout(() => el.remove(), 700);
     t.el = null;
-    findList.querySelector(`[data-key="${t.key}"]`)?.classList.add("done");
+    const a = findAsk[findAt], num = findList.querySelector(".fnum");
+    a.got++;
+    if (a.got >= a.n) findList.querySelector("span")?.classList.add("done");
+    else if (num) { num.textContent = ar(a.n - a.got); num.classList.remove("pop"); void num.offsetWidth; num.classList.add("pop"); }
     sfx.caught(); burst(t.x, t.y, t.z * .5);
     if (findThings.some(o => o.wanted && !o.found)) return;
-    findBusy = true;   // the whole strip found: a star, then the next round or level
+    findBusy = true;
+    if (findAt < findAsk.length - 1) {   // the next thing to find pops into the strip
+      findAfter(.8, () => {
+        findAt++; findWanted(); findStrip();
+        findList.classList.remove("on"); void findList.offsetWidth; findList.classList.add("on");
+        findWait = 0; findNextHint = FIND_HINT; findBusy = false; sfx.antPeek();
+      });
+      return;
+    }
+    // everything asked for is found: a star, then the next round or level
     findAfter(.5, () => { sfx.antHome(); caughtInLevel++; renderStars(true); });
-    if (caughtInLevel + 1 < LV().goal) { findAfter(1.3, () => findLayout(.4)); return; }
+    if (caughtInLevel + 1 < LV().goal) { findAfter(1.3, () => findLayout(.9)); return; }
     if (level >= FIND_LEVELS.length - 1) { findAfter(1.2, () => finish()); return; }
     findAfter(1.5, () => { level++; caughtInLevel = 0; findLayout(1.8); levelUp(); });
   }
@@ -1835,7 +1878,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
   function levelUp() {
     lvNum.textContent = ar(level + 1);
     if (isCh()) { timeLeft += ALLOT[level]; shownTime = -1; renderTime(); }
-    const minis = MODE === "find" ? findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find next
+    const minis = MODE === "find" ? findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
       Array.from({ length: LV().flies }, (_, i) =>
         `<span class="mini">${MODE === "butterflies" ? butterflySVG((bfSet ? bfSet.all : BF_COLORS)[i % LV().colors]) : MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
     banner.innerHTML = `<div class="inner">

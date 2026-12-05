@@ -147,9 +147,8 @@ export function pond(p: Pic, id: string, u: number, v: number, rxu: number, ryv:
   p.back += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="#5BB8E8" stroke="#2F7FB0" stroke-width="3"/>`;
   p.back += `<path d="M${f1(x - rx * .55)} ${f1(y - ry * .3)}q${f1(rx * .25)} ${f1(-ry * .25)} ${f1(rx * .5)} 0" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-linecap="round"/>`;
   [[.35, .1], [-.2, .35], [.05, -.35], [.6, -.2]].slice(0, pads).forEach(([a, b], i) => {
-    const lx = x + rx * a * d, ly = y + ry * b, pr = k * (.06 + p.rand() * .015);
-    p.back += `<ellipse cx="${f1(lx)}" cy="${f1(ly)}" rx="${f1(pr)}" ry="${f1(pr * .42)}" fill="#4FAE5E" stroke="${EDGE}" stroke-width="2"/>` +
-      `<path d="M${f1(lx)} ${f1(ly)}L${f1(lx + pr * 1.08 * (i % 2 ? -d : d))} ${f1(ly - pr * .18)}V${f1(ly + pr * .18)}Z" fill="#5BB8E8"/>`;
+    const lx = x + rx * a * d, ly = y + ry * b, pr = k * (.06 + p.rand() * .015), s = i % 2 ? -d : d, ex = lx + pr * .9 * s;
+    p.back += `<path d="M${f1(lx)} ${f1(ly)}L${f1(ex)} ${f1(ly - pr * .18)}A${f1(pr)} ${f1(pr * .42)} 0 1 ${s > 0 ? 0 : 1} ${f1(ex)} ${f1(ly + pr * .18)}Z" fill="#4FAE5E" stroke="${EDGE}" stroke-width="2" stroke-linejoin="round"/>`;
     p.spot(id + "Pad" + i, lx, ly - k * .022, .07, ["bug"], p.tilt(40), true);
   });
   const rdx = x - rx * .85 * d;
