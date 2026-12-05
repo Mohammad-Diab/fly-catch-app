@@ -1,3 +1,6 @@
+import type { Fly } from "../flies/game";
+import type { BeeFlower } from "../flies/look";
+
 export type Mode = "kids" | "bees" | "challenge" | "butterflies" | "ants" | "find";
 
 // The game's shared mutable state: every value more than one module reads or writes lives here, read and written as G.x
@@ -13,4 +16,7 @@ export const G = {
   resumeQueue: [] as (() => void)[],
   clock: 0, timeLeft: 0, shownTime: -1, lowTick: -1,
   score: 0, streak: 0, bestStreak: 0, swings: 0, goodSwings: 0,
+  flies: [] as Fly[], beeFlowers: [] as BeeFlower[], lastKind: "fly" as Fly["kind"],
+  // The mouse (or the keyboard net): the cursor net shows while aiming at the play area
+  usingMouse: false, mouseIn: false, overUI: false, swooping: false, lastMouse: null as { x: number; y: number } | null,
 };

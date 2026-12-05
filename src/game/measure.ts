@@ -10,6 +10,7 @@ import { sizeIcons } from "../menu/icons";
 import { fitCards } from "../ui/cards";
 import { glass, hud, stage } from "./dom";
 import { CH, SIZES, isCh } from "./levels";
+import { cursorNet, sizeNet } from "./net";
 import { G } from "./state";
 import { clamp } from "./utils";
 
@@ -18,7 +19,6 @@ export interface MeasureDeps {
   antMeasure(): void;
   findMeasure(): void;
   bfLayout(): void;
-  sizeCursorNet(): void;
 }
 let deps: MeasureDeps;
 export function initMeasure(d: MeasureDeps) { deps = d; }
@@ -33,7 +33,7 @@ export function measure() {
   glass.style.setProperty("--fly", G.S + "px");
   stage.resize(G.W, G.H);
   deps.bfMeasure(); deps.antMeasure(); deps.findMeasure(); prepareArt(); deps.bfLayout();
-  deps.sizeCursorNet();
+  sizeNet(cursorNet);
   fitCards(); sizeIcons();
 }
 // Pictures for this mode's flies, bees and flowers, made ahead at the size they'll be drawn

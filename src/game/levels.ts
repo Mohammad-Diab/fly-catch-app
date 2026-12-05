@@ -39,4 +39,5 @@ export const FLY_LIFE = [25, 25];   // safety cap; flies normally leave after 3-
 export const sizePts = (sc: number) => clamp(1 / sc, .85, 1.45);   // smaller fly is harder, so more points
 export const isCh = () => G.MODE === "challenge";
 export type Level = FlyLevel | BfLevel | AntLevel | FindLevel;
+export const flyLV = (): FlyLevel => isCh() ? CH_LEVELS[G.level] : LEVELS[G.level];
 export const LV = (): Level => isCh() ? CH_LEVELS[G.level] : G.MODE === "butterflies" ? bfLV() : G.MODE === "ants" ? antLV() : G.MODE === "find" ? findLV() : LEVELS[G.level];
