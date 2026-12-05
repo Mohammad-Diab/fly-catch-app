@@ -237,7 +237,7 @@ body.challenge .cstats{display:flex}
   background:var(--panel-a);color:var(--ink);border-radius:999px;
   box-shadow:0 4px 0 rgba(0,0,0,.12);
 }
-.level{display:flex;align-items:baseline;gap:6px;padding:4px 14px 6px;font-weight:600;
+.level{display:flex;align-items:center;gap:6px;padding:5px 14px;font-weight:600;line-height:1.2;
   font-size:clamp(14px,3.4vmin,19px);white-space:nowrap}
 .level b{font-weight:800;font-size:1.35em;line-height:1}
 .stars{display:flex;gap:clamp(2px,.7vmin,5px);padding:7px 12px;flex-wrap:wrap;justify-content:center;min-width:0}
@@ -620,7 +620,11 @@ html.split-cards .card.menu.shelves,.card.menu.shelves.side{width:min(96%,1000px
 .foot-line .sep{font-size:11px;font-weight:700;color:var(--ink-soft);opacity:.5}
 .credit{align-self:stretch;text-align:left;margin-top:2px;padding-top:6px;border-top:1px solid var(--star-empty);font-size:11px;font-weight:600;color:var(--ink-soft);opacity:.5;letter-spacing:.3px}   /* left in both languages */
 .plink{font-size:11px;font-weight:700;color:var(--ink-soft);opacity:.7;text-underline-offset:2px}
-.plink:focus-visible{outline:2px solid var(--net);outline-offset:2px;border-radius:4px}
+.plink,.credit a{display:inline-block;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;transition:color .15s}
+.credit a{color:inherit;text-underline-offset:2px}
+:is(.plink,.credit a).holding{color:var(--net);transition:color var(--hold,.7s) linear}
+:is(.plink,.credit a).ready{color:var(--net);opacity:1}
+.plink:focus-visible,.credit a:focus-visible{outline:2px solid var(--net);outline-offset:2px;border-radius:4px}
 /* Hint bubble placed next to the pill that was only tapped (positioned from JS) */
 .card .hold-hint{position:absolute;z-index:5;left:0;top:0;margin:0;padding:.35em .85em .45em;border-radius:999px;
   background:var(--ink);color:var(--panel);font-size:12px;font-weight:700;line-height:1.3;white-space:nowrap;

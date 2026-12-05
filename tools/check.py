@@ -147,7 +147,7 @@ else:
 check("Sharing preview image exists and is under 300 KB", problems)
 
 # Nothing loads from outside the game
-outside = [u for u in re.findall(r'(?:href|src)="(https?://[^"]+)"', html) if "github.io/fly-catch-app" not in u]
+outside = [u for u in re.findall(r'<(?!a\b)\w+[^>]*?(?:href|src)="(https?://[^"]+)"', html) if "github.io/fly-catch-app" not in u]   # a plain link loads nothing
 outside += re.findall(r"url\((https?://[^)]+)\)", css)
 check("Nothing loads from other websites", [f"loads {u}" for u in outside])
 

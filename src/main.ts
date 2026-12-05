@@ -2148,6 +2148,13 @@ import { moveMenu, resetMenu } from "./menu/motion";
     btn.addEventListener("pointercancel", reset);
     btn.addEventListener("click", e => { if (e.detail === 0) action(); });   // keyboard activates right away
   }
+  // Links that leave the game: still real links, but a tap only nudges; holding opens them
+  function holdLink(a) {
+    a.addEventListener("click", e => { if (e.detail > 0) e.preventDefault(); });
+    a.addEventListener("contextmenu", e => e.preventDefault());
+    holdButton(a, () => { if (a.target === "_blank") open(a.href, "_blank", "noopener"); else location.href = a.href; });
+  }
+  startScreen.querySelectorAll(".plink, .credit a").forEach(holdLink);
 
   $("startBtn").addEventListener("click", () => startGame("kids"));
   $("challengeBtn").addEventListener("click", () => startGame("challenge"));
@@ -2484,7 +2491,7 @@ import { moveMenu, resetMenu } from "./menu/motion";
     MODE = "kids"; document.body.classList.remove("challenge"); document.body.dataset.mode = MODE; syncNetArt();
     level = 0; caughtInLevel = 0; lvNum.textContent = ar(1); renderStars(false);
     startScreen.classList.add("show");
-    measure();
+    openSection("");   // the home page itself, not the section the game was in
   }
   $("chMenu").addEventListener("click", goStart);
   $("kidsMenu").addEventListener("click", goStart);
