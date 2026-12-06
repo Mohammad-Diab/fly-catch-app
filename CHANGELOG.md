@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0 · 2026-12-06
+
+- Rebuilt for speed: everything is drawn on one canvas, smoother and lighter on battery
+- New main menu in three sections: Play, Think and Challenge
+- New mode, Search: find the things hidden in garden pictures, one kind at a time
+- New mode, What does the ant want?: give each ant the food it wishes for
+- Day, night or auto: a theme button beside the language
+- Play with the keyboard; one finger at a time on touch screens
+- Butterfly garden: levels 2 and 3 swapped
+- Drawn icons instead of emoji, and Arabic wording fixes
+- What's new shows the newest mode big, with the rest of the version under it
+- Privacy and signature stay at the bottom of the menu; the signature is plain text with no link
+
 ## 2.0.0-beta.12 · 2026-12-05
 
 - Search: asks for one thing at a time, with a big number for how many of it hide (up to 2 from level 2, 3 from level 4); the next picture slides in with a wooden bar between; fairer picks, the ladybug twice as often; the hint waits 10 seconds
