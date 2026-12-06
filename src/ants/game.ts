@@ -1,4 +1,5 @@
 import { flora, glass, layer } from "../game/dom";
+import { finish } from "../game/flow";
 import { beeAlert, burst, levelUp, renderStars } from "../game/hud";
 import { miss } from "../game/miss";
 import { sfx } from "../game/sound";
@@ -46,12 +47,7 @@ const ANT_MAX_FOOD = 2, ANT_PEEK_AFTER = 6, ANT_HUNGRY_AFTER = 12;
 // Odds of this level's food, then each earlier one; with fewer foods the same weights are shared among those there are
 const ANT_ODDS = [50, 25, 15, 10, 5];
 
-export interface AntsDeps {
-  finish(): void;
-}
-let deps: AntsDeps;
-export function initAnts(d: AntsDeps) {
-  deps = d;
+export function initAnts() {
   document.querySelectorAll('[data-ico="ant"]').forEach(e => { e.innerHTML = ANT_SVG; });
   document.querySelectorAll('[data-ico="food"]').forEach(e => { e.innerHTML = FOODS[2]; });
 }
@@ -402,7 +398,7 @@ function antScore(x: number, y: number) {
   G.caughtInLevel++;
   renderStars(true);
   if (G.caughtInLevel < antLV().goal) return;
-  if (G.level >= antLevels().length - 1) { deps.finish(); return; }
+  if (G.level >= antLevels().length - 1) { finish(); return; }
   G.level++; G.caughtInLevel = 0;
   levelUp(); antMeasure();
 }

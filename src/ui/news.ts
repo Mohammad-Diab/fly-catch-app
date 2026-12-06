@@ -1,10 +1,11 @@
 import { ANT_SVG, FOODS, HILL_SVG } from "../ants/art";
 import { BF_COLORS, butterflySVG, gardenFlowerSVG } from "../butterflies/art";
 import { BEE_SVG, FLY_SVG, PETALS, flowerSVG } from "../flies/art";
+import { startGame } from "../game/flow";
 import { T } from "../game/lang";
 import { measure } from "../game/measure";
 import { sfx } from "../game/sound";
-import { G } from "../game/state";
+import { G, type Mode } from "../game/state";
 import { NET_SVG, STAR_SVG, TROPHY_SVG } from "../game/svg";
 import { $, newer } from "../game/utils";
 import { calm } from "../render/motion";
@@ -63,11 +64,7 @@ const NEWS = [
 const NEWS_HERO = true;
 const STACK = [[FLY_SVG, "#BFE6FA", "-8deg"], [butterflySVG(BF_COLORS[1]), "#E9D4FA", "4deg"], [ANT_SVG, "#E8C9A0", "-3deg"]];
 
-export interface NewsDeps {
-  startGame(mode: string): void;
-}
-
-export function initNews({ startGame }: NewsDeps) {
+export function initNews() {
   const startScreen = $("startScreen"), newsScreen = $("newsScreen"), newsList = $("newsList"), newsBtn = $("newsBtn");
   let newsSeen: string | null = null;
   try { newsSeen = localStorage.getItem("flyCatch.seen"); } catch (e) {}
@@ -145,7 +142,7 @@ export function initNews({ startGame }: NewsDeps) {
       newsScreen.classList.remove("show");
       const m = play.dataset.play!;
       if (m === "bfPick" || m === "butterflies") G.bfPick = m === "bfPick";
-      startGame(m === "bfPick" ? "butterflies" : m);
+      startGame(m === "bfPick" ? "butterflies" : m as Mode);
       return;
     }
     const stage = target.closest<HTMLElement>(".nstage");

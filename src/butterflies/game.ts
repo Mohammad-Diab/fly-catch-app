@@ -1,4 +1,5 @@
 import { flora, fx } from "../game/dom";
+import { finish } from "../game/flow";
 import { beeAlert, burst, combo, levelUp, renderStars } from "../game/hud";
 import { prepareArt } from "../game/measure";
 import { miss } from "../game/miss";
@@ -50,13 +51,8 @@ interface Carry {
 }
 export interface BfSet { flowers: BfColor[]; all: BfColor[]; fresh: boolean }
 
-export interface ButterfliesDeps {
-  finish(): void;
-}
-let deps: ButterfliesDeps;
 // Colours and pictures: src/butterflies/art.ts
-export function initButterflies(d: ButterfliesDeps) {
-  deps = d;
+export function initButterflies() {
   addPageDefs();
   document.querySelectorAll('[data-ico="butterfly"]').forEach(e => { e.innerHTML = butterflySVG(BF_COLORS[1]); });
   document.querySelectorAll('[data-ico="flower"]').forEach(e => { e.innerHTML = gardenFlowerSVG(BF_COLORS[0]); });
@@ -382,7 +378,7 @@ function bfPartDone() {
   bfLater(() => {
     done.forEach((fl, i) => bfWilt(fl, i ? null : () => {
       const up = G.caughtInLevel >= bfLV().goal;
-      if (up && G.level >= (G.bfPick ? BF_LEVELS : BF_EASY).length - 1) { deps.finish(); return; }
+      if (up && G.level >= (G.bfPick ? BF_LEVELS : BF_EASY).length - 1) { finish(); return; }
       const g = G.gen;
       bfWhenClear(() => {
         if (g !== G.gen || G.gameOver) return;

@@ -1,5 +1,6 @@
 import { startScreen } from "../game/dom";
 import { measure } from "../game/measure";
+import { menuKind } from "../menu/sections";
 import { calm } from "../render/motion";
 
 // A card squeezes a step at a time until it fits the screen; only if it still can't does it scroll, with a big, friendly scrollbar
@@ -62,7 +63,6 @@ function kidScrollbar(card: HTMLElement): Scrollbar {
 interface Fitter { card: HTMLElement; bar: Scrollbar | null }
 let fitters: Fitter[];
 let menuCard: HTMLElement;
-let menuKind: (shelves: boolean) => void;
 export function fitCards() {
   for (const f of fitters) {
     if (f.card !== menuCard) { fitCard(f); continue; }
@@ -89,8 +89,7 @@ const LAYOUTS = [
   ["split-cards", "(orientation:landscape) and (max-height:820px)"],
   ["hud-stack", "(max-aspect-ratio:6/5),(max-width:540px)"],
 ];
-export function initCards(kind: (shelves: boolean) => void) {
-  menuKind = kind;
+export function initCards() {
   menuCard = startScreen.querySelector<HTMLElement>(".card")!;
   fitters = [...document.querySelectorAll<HTMLElement>(".overlay > .card")].map(card => ({ card, bar: null }));
   LAYOUTS.forEach(([cls, query]) => {

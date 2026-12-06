@@ -28,4 +28,6 @@ export const G = {
   findThings: [] as FindThing[], findDecos: [] as FindDeco[],
   // The mouse (or the keyboard net): the cursor net shows while aiming at the play area
   usingMouse: false, mouseIn: false, overUI: false, swooping: false, lastMouse: null as { x: number; y: number } | null,
+  // Shadow strength, lighter while clouds cover the sun
+  sha: .28,
 };

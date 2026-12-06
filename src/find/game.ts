@@ -2,6 +2,7 @@ import { ANT_SVG, FOODS } from "../ants/art";
 import { BF_COLORS, butterflySVG, gardenFlowerSVG } from "../butterflies/art";
 import { BEE_SVG, FLY_SVG } from "../flies/art";
 import { flora, glass } from "../game/dom";
+import { finish } from "../game/flow";
 import { beeAlert, burst, combo, levelUp, renderStars } from "../game/hud";
 import { miss } from "../game/miss";
 import { sfx } from "../game/sound";
@@ -47,12 +48,7 @@ let findClock = 0, findLater: { at: number; fn: () => void }[] = [], findSel = -
 let findLast = new Set<string>();
 const findAsked = new Map<string, number>();
 
-export interface FindDeps {
-  finish(): void;
-}
-let deps: FindDeps;
-export function initFind(d: FindDeps) {
-  deps = d;
+export function initFind() {
   document.querySelectorAll('[data-ico="ladybug"]').forEach(e => { e.innerHTML = LADYBUG_SVG; });
 }
 
@@ -239,7 +235,7 @@ function findPick(t: FindThing) {
   // everything asked for is found: a star, then the next round or level
   findAfter(.5, () => { sfx.antHome(); G.caughtInLevel++; renderStars(true); });
   if (G.caughtInLevel + 1 < findLV().goal) { findAfter(1.3, () => findLayout(.9)); return; }
-  if (G.level >= FIND_LEVELS.length - 1) { findAfter(1.2, () => deps.finish()); return; }
+  if (G.level >= FIND_LEVELS.length - 1) { findAfter(1.2, () => finish()); return; }
   findAfter(1.5, () => { G.level++; G.caughtInLevel = 0; findLayout(1.8); levelUp(); });
 }
 // Keyboard: left and right walk over the things in reading order, Space or Enter picks

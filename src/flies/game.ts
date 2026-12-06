@@ -1,3 +1,4 @@
+import { finish } from "../game/flow";
 import { burst, levelUp, renderStars } from "../game/hud";
 import { BEE, CH, FLY_LIFE, LEVELS, SIZES, flyLV, isCh } from "../game/levels";
 import { bounds } from "../game/measure";
@@ -20,12 +21,6 @@ export interface Fly extends FlierLook {
   voice: Voice | null; vl: number; vp: number; restsLeft: number;
   leftNat?: boolean; landed?: boolean; dodged?: boolean;
 }
-
-export interface FliesDeps {
-  finish(): void;
-}
-let deps: FliesDeps;
-export function initFlies(d: FliesDeps) { deps = d; }
 
 export const isAlive = (f: Fly) => f.state === "fly" || f.state === "rest";
 export const isBee = (f: Fly) => f.kind === "bee";
@@ -263,7 +258,7 @@ export function registerCatch() {
       G.level++; G.caughtInLevel = 0;
       levelUp();
     } else {
-      deps.finish(); return;
+      finish(); return;
     }
   }
   fill();
@@ -286,4 +281,11 @@ export function fill() {
       if (kind) { G.lastKind = kind; spawnFly(kind); }
     }, 550 + i * 450 + Math.random() * 300);
   }
+}
+// After a resize, flies already in the play area stay inside it
+export function keepFliesIn() {
+  G.flies.forEach(f => {
+    const b = bounds(G.S * f.sc * .5);
+    if (isAlive(f) && f.entered) { f.x = clamp(f.x, b.minX, b.maxX); f.y = clamp(f.y, b.minY, b.maxY); }
+  });
 }
