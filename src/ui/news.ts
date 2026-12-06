@@ -79,10 +79,11 @@ export function initNews() {
   const startScreen = $("startScreen"), newsScreen = $("newsScreen"), newsList = $("newsList"), newsBtn = $("newsBtn");
   let newsSeen: string | null = null;
   try { newsSeen = localStorage.getItem("flyCatch.seen"); } catch (e) {}
-  const freshNews = (n: NewsItem) => newsSeen ? newer(n.v, newsSeen) : n === NEWS[0];
+  const latest = (n: NewsItem) => n.v === NEWS[0].v;   // a version can have several pictures
+  const freshNews = (n: NewsItem) => newsSeen ? newer(n.v, newsSeen) : latest(n);
   newsBtn.classList.toggle("fresh", !newsSeen || newer(NEWS[0].v, newsSeen));
   function renderNews() {
-    const fresh = NEWS.filter(freshNews), hero = NEWS_HERO ? (fresh.length ? fresh : NEWS.slice(0, 1)) : [], old = NEWS.filter(n => !hero.includes(n));
+    const fresh = NEWS.filter(freshNews), hero = NEWS_HERO ? (fresh.length ? fresh : NEWS.filter(latest)) : [], old = NEWS.filter(n => !hero.includes(n));
     newsList.innerHTML = (hero.length ? `<div class="nhero">${hero.map(newsTile).join("")}</div>
       <button class="narch" type="button" aria-expanded="false" aria-controls="newsOld">
         <span class="nstack" aria-hidden="true">${STACK.map(([s, c, r]) => `<i style="--c:${c};--r:${r}">${s}</i>`).join("")}</span>
