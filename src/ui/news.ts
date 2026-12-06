@@ -41,7 +41,7 @@ const NEWS = [
   { v: "2.0.0", k: "news2000b", bg: "soil", play: "antPick", snd: () => sfx.antPeek(),
     art: [[art.ant, 40, 62, 24], [art.wish, 66, 30, 20, "bob"]] },
   { v: "2.0.0", k: "news2000c", bg: "meadow", snd: () => sfx.uiOn(),
-    art: [[art.btn(HAND_ICO, "menu"), 56, 19, 44, "press"], [art.btn(BULB_ICO, "menu purple"), 56, 40, 44, "press2"], [art.btn(TIMER_ICO, "menu orange"), 56, 61, 44, "press"]] },
+    art: [[art.btn(HAND_ICO, "menu"), 56, 17, 40, "press"], [art.btn(BULB_ICO, "menu purple"), 56, 35, 40, "press2"], [art.btn(TIMER_ICO, "menu orange"), 56, 53, 40, "press"]] },
   { v: "2.0.0", k: "news2000d", bg: "daynight", snd: () => sfx.uiOff(),
     art: [[art.sun, 27, 46, 30, "pulse"], [art.moon, 73, 46, 28, "bob"]] },
   { v: "1.18.0", k: "news1180", bg: "soil", play: "ants", snd: () => { sfx.antMunch(); setTimeout(sfx.antHome, 380); },
@@ -71,7 +71,8 @@ const NEWS = [
   { v: "1.0.0", k: "news1000", bg: "meadow", play: "kids", snd: () => sfx.caught(),
     art: [[art.fly, 38, 44, 15, "buzz"], [NET_SVG, 66, 50, 30, "swoop"]] },
 ] satisfies NewsItem[] as NewsItem[];
-// true: versions not seen yet (or the newest) big on top, older ones folded under one button; false: every version in one grid
+// true: the first picture not seen yet (or of the newest version) big on top, the rest of those small under it, older ones
+// folded under one button; false: every version in one grid
 const NEWS_HERO = true;
 const STACK = [[FLY_SVG, "#BFE6FA", "-8deg"], [butterflySVG(BF_COLORS[1]), "#E9D4FA", "4deg"], [ANT_SVG, "#E8C9A0", "-3deg"]];
 
@@ -83,8 +84,10 @@ export function initNews() {
   const freshNews = (n: NewsItem) => newsSeen ? newer(n.v, newsSeen) : latest(n);
   newsBtn.classList.toggle("fresh", !newsSeen || newer(NEWS[0].v, newsSeen));
   function renderNews() {
-    const fresh = NEWS.filter(freshNews), hero = NEWS_HERO ? (fresh.length ? fresh : NEWS.filter(latest)) : [], old = NEWS.filter(n => !hero.includes(n));
+    const fresh = NEWS.filter(freshNews), top = NEWS_HERO ? (fresh.length ? fresh : NEWS.filter(latest)) : [], old = NEWS.filter(n => !top.includes(n));
+    const hero = top.slice(0, 1), near = top.slice(1);
     newsList.innerHTML = (hero.length ? `<div class="nhero">${hero.map(newsTile).join("")}</div>
+      ${near.length ? `<div class="nold">${near.map(newsTile).join("")}</div>` : ""}
       <button class="narch" type="button" aria-expanded="false" aria-controls="newsOld">
         <span class="nstack" aria-hidden="true">${STACK.map(([s, c, r]) => `<i style="--c:${c};--r:${r}">${s}</i>`).join("")}</span>
         <span>${T("newsOlder")} <small dir="ltr">${old.length}</small></span><span class="nchev" aria-hidden="true"></span>
