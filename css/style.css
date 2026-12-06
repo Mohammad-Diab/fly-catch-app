@@ -6,7 +6,7 @@
   src:url(../fonts/baloo-bhaijaan-2-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 
 :root{
-  --build:118;
+  --build:120;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
@@ -788,6 +788,7 @@ html.split-cards #chTitle{font-size:clamp(22px,5vmin,34px)}
 .nstage.garden{background:radial-gradient(140% 70% at 50% 108%,#7BCB6E 58%,transparent 59%),linear-gradient(#E9D4FA,#FFF1E6)}
 .nstage.soil{background:linear-gradient(#BFE6FA 0 30%,#86C25C 30% 35%,#D6A46D 35%,#B7814C)}
 .nstage.sky{background:linear-gradient(#7CC8F7,#DFF4FF)}
+.nstage.daynight{background:linear-gradient(90deg,#8ED0F8 50%,#2A2656 50%)}
 .nitem.fresh .nstage{box-shadow:0 0 0 4px #FFC93C,0 0 22px rgba(255,201,60,.7)}
 .ni{position:absolute;translate:-50% -50%;pointer-events:none}
 .ni > *,.ni svg{width:100%;display:block;overflow:visible}
@@ -813,6 +814,11 @@ html.split-cards #chTitle{font-size:clamp(22px,5vmin,34px)}
 .nbtn svg{width:34%;flex:none}
 .nbtn::after{content:"";flex:1;height:.6em;border-radius:999px;background:rgba(255,255,255,.85)}
 .nbtn.yellow{background:#F6C64B;box-shadow:0 5px 0 #D9A21F}
+.nbtn.purple{background:#7B6CF0;box-shadow:0 5px 0 #5A4BC9}
+.nbtn.orange{background:#FF9F1C;box-shadow:0 5px 0 #D97F0A}
+.nbtn.menu{color:#fff}
+.nbtn.menu svg{width:22%}
+.nwish svg{width:62%}
 .nbtn.round{aspect-ratio:1;padding:16%;justify-content:center}
 .nbtn.round svg{width:100%}
 .nbtn.round::after{display:none}

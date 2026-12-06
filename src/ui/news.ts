@@ -1,12 +1,13 @@
 import { ANT_SVG, FOODS, HILL_SVG } from "../ants/art";
 import { BF_COLORS, butterflySVG, gardenFlowerSVG } from "../butterflies/art";
+import { LADYBUG_SVG, MUSHROOM_COLORS, mushroomSVG } from "../find/art";
 import { BEE_SVG, FLY_SVG, PETALS, flowerSVG } from "../flies/art";
 import { startGame } from "../game/flow";
 import { T } from "../game/lang";
 import { measure } from "../game/measure";
 import { sfx } from "../game/sound";
 import { G, type Mode } from "../game/state";
-import { NET_SVG, STAR_SVG, TROPHY_SVG } from "../game/svg";
+import { BULB_ICO, HAND_ICO, NET_SVG, STAR_SVG, TIMER_ICO, TROPHY_SVG } from "../game/svg";
 import { $, newer } from "../game/utils";
 import { calm } from "../render/motion";
 import { overflows } from "./cards";
@@ -23,6 +24,8 @@ const art = {
   bf: (i: number) => butterflySVG(BF_COLORS[i]),
   gflower: (i: number) => gardenFlowerSVG(BF_COLORS[i]),
   sun: `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#FFE27A" opacity=".55"/><circle cx="50" cy="50" r="34" fill="#FFD54A"/></svg>`,
+  moon: `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F3F0D8" opacity=".25"/><path d="M62 16A36 36 0 1 0 84 66 28 28 0 0 1 62 16z" fill="#F3F0D8"/></svg>`,
+  wish: `<span class="nbub nwish">${FOODS[2]}</span>`,
   cloud: `<svg viewBox="0 0 120 60" aria-hidden="true"><path d="M22 54C8 54 4 38 16 33C14 18 34 12 42 22C48 6 76 6 80 24C96 18 112 30 104 44C114 52 104 56 98 54Z" fill="#fff"/></svg>`,
   pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><rect x="7.6" y="6.5" width="3" height="11" rx="1.2" fill="#5A4636"/><rect x="13.4" y="6.5" width="3" height="11" rx="1.2" fill="#5A4636"/></svg>`,
   yes: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#4CBB5E"/><path d="M6.5 12.5l3.6 3.6 7.4-8" stroke="#fff" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -33,6 +36,14 @@ const art = {
   btn: (ico: string, cls: string) => `<span class="nbtn ${cls}">${ico}</span>`,
 };
 const NEWS = [
+  { v: "2.0.0", k: "news2000a", bg: "meadow", play: "find", snd: () => sfx.caught(),
+    art: [[mushroomSVG(MUSHROOM_COLORS[0]), 26, 64, 18], [LADYBUG_SVG, 54, 56, 18, "pulse"], [gardenFlowerSVG(BF_COLORS[2], 0), 80, 60, 16]] },
+  { v: "2.0.0", k: "news2000b", bg: "soil", play: "antPick", snd: () => sfx.antPeek(),
+    art: [[art.ant, 40, 62, 24], [art.wish, 66, 30, 20, "bob"]] },
+  { v: "2.0.0", k: "news2000c", bg: "meadow", snd: () => sfx.uiOn(),
+    art: [[art.btn(HAND_ICO, "menu"), 56, 19, 44, "press"], [art.btn(BULB_ICO, "menu purple"), 56, 40, 44, "press2"], [art.btn(TIMER_ICO, "menu orange"), 56, 61, 44, "press"]] },
+  { v: "2.0.0", k: "news2000d", bg: "daynight", snd: () => sfx.uiOff(),
+    art: [[art.sun, 27, 46, 30, "pulse"], [art.moon, 73, 46, 28, "bob"]] },
   { v: "1.18.0", k: "news1180", bg: "soil", play: "ants", snd: () => { sfx.antMunch(); setTimeout(sfx.antHome, 380); },
     art: [[HILL_SVG, 20, 60, 36], [art.ant, 46, 54, 22, "walk"], [FOODS[0], 68, 60, 11, "bob"]] },
   { v: "1.17.0", k: "news1170", bg: "garden", play: "bfPick", snd: () => sfx.bfCatch(),
@@ -142,7 +153,8 @@ export function initNews() {
       newsScreen.classList.remove("show");
       const m = play.dataset.play!;
       if (m === "bfPick" || m === "butterflies") G.bfPick = m === "bfPick";
-      startGame(m === "bfPick" ? "butterflies" : m as Mode);
+      if (m === "antPick" || m === "ants") G.antPick = m === "antPick";
+      startGame(m === "bfPick" ? "butterflies" : m === "antPick" ? "ants" : m as Mode);
       return;
     }
     const stage = target.closest<HTMLElement>(".nstage");
