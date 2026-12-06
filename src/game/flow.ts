@@ -137,7 +137,7 @@ function goStart() {
 
 // The buttons that start a game or go back to the menu
 export function initPlayButtons() {
-  startScreen.querySelectorAll<HTMLAnchorElement>(".plink, .credit a").forEach(holdLink);
+  startScreen.querySelectorAll<HTMLAnchorElement>(".plink").forEach(holdLink);
 
   $("startBtn").addEventListener("click", () => startGame("kids"));
   $("challengeBtn").addEventListener("click", () => startGame("challenge"));
