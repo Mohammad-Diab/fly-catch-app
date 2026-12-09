@@ -157,6 +157,10 @@ export const sfx = {
     tone(523, .13, "triangle", .2, 0, 466); tone(523, .13, "square", .045, 0, 466);
     tone(392, .28, "triangle", .2, .17, 330); tone(392, .28, "square", .045, .17, 330);
   },
+  // Drag and drop: picked up, settled in its place, and gliding back home after a drop that isn't a mistake
+  lift()    { tone(520, .08, "sine", .08, 0, 780); noise(.03, 3200, 2200, .025); },
+  snap()    { noise(.025, 4200, 2600, .1); tone(1046.5, .09, "triangle", .13, .01); tone(1568, .18, "triangle", .1, .06); },
+  slideHome() { noise(.24, 700, 1500, .05); tone(659, .16, "sine", .07, .16); },
   bfBloom() { tone(523, .22, "sine", .08, 0, 784); tone(784, .26, "sine", .06, .1, 1046); },
   antDrop() { tone(620, .1, "sine", .07, 0, 360); noise(.06, 900, 500, .05); },
   antMunch() { noise(.09, 2400, 1300, .09); tone(330, .06, "triangle", .05, .02); },

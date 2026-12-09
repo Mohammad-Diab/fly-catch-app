@@ -2,6 +2,7 @@ import { cubicBezier } from "../render/ease";
 import { calm } from "../render/motion";
 import { type Pic, padded, silhouette, toPic } from "../render/sprites";
 import { glass, stage } from "./dom";
+import { sfx } from "./sound";
 import { G } from "./state";
 import { clamp } from "./utils";
 
@@ -18,7 +19,8 @@ export interface DragHooks<I extends DragItem, T extends DragTarget> {
   draw(x: CanvasRenderingContext2D, item: I, pose: DragPose): void;
   grab?(item: I): void;
   place?(item: I, target: T): void;   // when it has settled in its place
-  miss?(item: I, wrong: T | null): void;   // dropped on a target it doesn't fit, or on none (null); it glides home
+  // Dropped on a target it doesn't fit, or on none (null); it glides home. True: a mistake, the mode makes its own sound
+  miss?(item: I, wrong: T | null): boolean | void;
 }
 export interface DragBoard<I extends DragItem, T extends DragTarget> {
   readonly items: I[];
@@ -37,8 +39,9 @@ export interface DragBoard<I extends DragItem, T extends DragTarget> {
   itemAt(x: number, y: number): I | null;
 }
 
-const HIT_MIN = 36, HIT_K = 1.2;   // grab radius: at least 72 CSS px across
-const SNAP_MIN = 56, SNAP_K = 1.25;
+const HIT_MIN = 36, HIT_K = 1.2;   // grab radius: at least 72 CSS px across, a fingertip is the same size on any screen
+// Snap radius: from the target's size, kept between shares of the play area so a phone and a tablet feel the same
+const SNAP_K = 1.25, SNAP_MIN = .08, SNAP_MAX = .2;
 const LIFT_K = .12, LIFT_T = .12;
 const TOUCH_UP = 24;   // a finger would cover the item: on touch it rides this far above
 const glide = cubicBezier(.22, 1, .36, 1);
@@ -64,7 +67,7 @@ export function dragBoard<I extends DragItem, T extends DragTarget>(hooks: DragH
   const glides = new Map<I, Glide>(), done = new Map<I, T>();
   let hold: I | null = null, pid = CODE, ox = 0, oy = 0, px = 0, py = 0, up = 0, liftT = 0;
 
-  const snapR = (t: T) => t.snap ?? Math.max(SNAP_MIN, t.r * SNAP_K);
+  const snapR = (t: T) => t.snap ?? clamp(t.r * SNAP_K, G.MIN * SNAP_MIN, G.MIN * SNAP_MAX);
   const free = (t: T) => t.many || (![...done].some(([i, d]) => d === t && items.includes(i)) && ![...glides.values()].some(g => g.to === t));
   const lifted = () => calm.matches ? 1 : glide(Math.min(1, liftT / LIFT_T));
   function heldPose(): DragPose {
@@ -103,6 +106,7 @@ export function dragBoard<I extends DragItem, T extends DragTarget>(hooks: DragH
     liftT = LIFT_T * p.lift;   // grabbed again on its way home: it is still partly up
     glides.delete(i);
     if (id !== CODE) try { glass.setPointerCapture(id); } catch (e) {}
+    sfx.lift();
     hooks.grab?.(i);
   }
   function release() {
@@ -125,7 +129,7 @@ export function dragBoard<I extends DragItem, T extends DragTarget>(hooks: DragH
       return;
     }
     goHome(i, p, false);
-    hooks.miss?.(i, t);
+    if (!hooks.miss?.(i, t)) sfx.slideHome();
   }
   function cancel(now = false) {
     if (!hold) return;
@@ -157,7 +161,7 @@ export function dragBoard<I extends DragItem, T extends DragTarget>(hooks: DragH
         glides.delete(i);
         if (g.to) { done.set(i, g.to); landed.push([i, g.to]); }
       }
-      for (const [i, t] of landed) if (items.includes(i)) hooks.place?.(i, t);
+      for (const [i, t] of landed) if (items.includes(i)) { sfx.snap(); hooks.place?.(i, t); }
     },
     paint(x, top) {
       if (!top) {
