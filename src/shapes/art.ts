@@ -14,6 +14,7 @@ export interface ShapeArt {
   beats?: number;
   defs?(look: number): BfColor;
   lines: string; dots?: string;   // inner features for the outline: a few lines and dots, in the picture's own units
+  pair?: number[]; color?(look: number): string;   // colours clearly apart, for one kind shown big and small, and each one's colour
 }
 const bfWings = (i: number) => [.2, .47, .73].map(s => butterflySVG(BF_COLORS[i], false, s));
 export const SHAPE_ART: ShapeArt[] = [
@@ -21,13 +22,13 @@ export const SHAPE_ART: ShapeArt[] = [
     lines: '<ellipse cx="37" cy="61" rx="11" ry="24" transform="rotate(26 37 61)"/><ellipse cx="63" cy="61" rx="11" ry="24" transform="rotate(-26 63 61)"/><circle cx="50" cy="28" r="9.5"/>' },
   { id: "bee", looks: 1, svg: () => BEE_SVG, life: () => [1, .5, 0].map(p => wingsAt("bee", p)), beats: 3,
     lines: '<path d="M36 57Q50 60.5 64 57M36 67Q50 70.5 64 67M39 76Q50 79 61 76"/><ellipse cx="33" cy="44" rx="16" ry="9.5" transform="rotate(-24 33 44)"/><ellipse cx="67" cy="44" rx="16" ry="9.5" transform="rotate(24 67 44)"/>' },
-  { id: "butterfly", looks: BF_COLORS.length, svg: i => butterflySVG(BF_COLORS[i]), life: bfWings, beats: 1, defs: i => BF_COLORS[i],
+  { id: "butterfly", looks: BF_COLORS.length, svg: i => butterflySVG(BF_COLORS[i]), life: bfWings, beats: 1, defs: i => BF_COLORS[i], pair: [0, 1, 2, 3], color: i => BF_COLORS[i].c,
     lines: `<path d="M50 36V80"/><path d="${WING_UP}"/><path d="${WING_UP}" transform="matrix(-1 0 0 1 100 0)"/>` },
   { id: "ant", looks: 1, svg: () => ANT_SVG, lines: '<ellipse cx="32" cy="44" rx="23" ry="18"/><ellipse cx="67" cy="43" rx="11" ry="9"/><circle cx="90" cy="35" r="17"/>' },
   { id: "ladybug", looks: 1, svg: () => LADYBUG_SVG, lines: '<path d="M25 40Q50 22 75 40M50 34V89"/>', dots: '<circle cx="36" cy="54" r="6"/><circle cx="64" cy="54" r="6"/><circle cx="37" cy="75" r="5"/><circle cx="63" cy="75" r="5"/>' },
-  { id: "flower", looks: BF_COLORS.length, svg: i => gardenFlowerSVG(BF_COLORS[i], 0), defs: i => BF_COLORS[i], lines: `<circle cx="60" cy="50" r="14"/>${rays(60, 50, 14, 40)}` },
-  { id: "daisy", looks: PETALS.length, svg: i => flowerSVG(PETALS[i]), lines: `<circle cx="50" cy="45" r="12"/>${rays(50, 45, 12, 30)}` },
-  { id: "mushroom", looks: MUSHROOM_COLORS.length, svg: i => mushroomSVG(MUSHROOM_COLORS[i]), lines: '<path d="M12 58Q50 66 88 58"/>', dots: '<circle cx="34" cy="36" r="4.5"/><circle cx="60" cy="30" r="4"/><circle cx="74" cy="46" r="3.5"/>' },
+  { id: "flower", looks: BF_COLORS.length, svg: i => gardenFlowerSVG(BF_COLORS[i], 0), defs: i => BF_COLORS[i], pair: [0, 1, 2, 3], color: i => BF_COLORS[i].c, lines: `<circle cx="60" cy="50" r="14"/>${rays(60, 50, 14, 40)}` },
+  { id: "daisy", looks: PETALS.length, svg: i => flowerSVG(PETALS[i]), pair: [0, 1, 2], color: i => PETALS[i], lines: `<circle cx="50" cy="45" r="12"/>${rays(50, 45, 12, 30)}` },
+  { id: "mushroom", looks: MUSHROOM_COLORS.length, svg: i => mushroomSVG(MUSHROOM_COLORS[i]), pair: [0, 1, 2], color: i => MUSHROOM_COLORS[i].c, lines: '<path d="M12 58Q50 66 88 58"/>', dots: '<circle cx="34" cy="36" r="4.5"/><circle cx="60" cy="30" r="4"/><circle cx="74" cy="46" r="3.5"/>' },
   { id: "food0", looks: 1, svg: () => FOODS[0], lines: '<path d="M9 23L30 33L51 23M30 33V53"/>' },
   { id: "food1", looks: 1, svg: () => FOODS[1], lines: '<path d="M16 47V24C11 22 11 15 18 14C23 8 37 8 42 14C49 15 49 22 44 24V47"/>' },
   { id: "food2", looks: 1, svg: () => FOODS[2], lines: '<path d="M18 19L30 14L42 19"/>', dots: '<circle cx="22" cy="28" r="1.8"/><circle cx="32" cy="26" r="1.8"/><circle cx="40" cy="31" r="1.8"/><circle cx="26" cy="38" r="1.8"/><circle cx="35" cy="40" r="1.8"/>' },
@@ -52,8 +53,6 @@ export const canvasSVG = (a: ShapeArt, look: number, svg = a.svg(look)) => a.def
 export const LOOKALIKES: { ids: [string, string]; last?: boolean }[] = [
   { ids: ["fly", "bee"] }, { ids: ["flower", "daisy"] }, { ids: ["food0", "food1"] }, { ids: ["food4", "ladybug"], last: true },
 ];
-// Kinds that come big and small in the last level
-export const SIZED = ["butterfly", "ladybug", "mushroom", "food2"];
 
 // The menu tile: a mushroom's outline and the mushroom on its way into it
 const CAP = "M10 58Q10 18 50 16Q90 18 90 58Q50 66 10 58Z", STEM = "M38 58Q35 80 33 90Q50 96 67 90Q65 80 62 58Z";

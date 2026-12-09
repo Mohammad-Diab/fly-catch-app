@@ -8,12 +8,12 @@ import { G } from "../game/state";
 import { clamp, rand, shuffle } from "../game/utils";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
-import { LOOKALIKES, SHAPES_ICO, SHAPE_ART, SIZED, type ShapeArt, canvasSVG, featureSVG } from "./art";
+import { LOOKALIKES, SHAPES_ICO, SHAPE_ART, type ShapeArt, canvasSVG, featureSVG } from "./art";
 import { drawOutline, drawPiece, drawRing } from "./draw";
 import { type Piece, makePiece } from "./look";
 
 // Each level is three rounds; a round's star comes once every picture is in its outline. alike: pairs of look-alikes
-// shown together; sized: one kind twice, big and small. size: the pictures' size, a share of the play area's short side
+// shown together; sized: one kind twice, big and small and in two colours. size: the pictures' size, a share of the play area's short side
 export interface ShapeLevel { goal: number; pairs: number; alike: number; sized: boolean; size: number }
 export const SHAPE_LEVELS: ShapeLevel[] = [
   { goal: 3, pairs: 2, alike: 0, sized: false, size: .26 },
@@ -29,7 +29,7 @@ const mistakes = () => G.level >= 2;   // the first two levels are mistake-free 
 // The pictures wait in a wooden tray along one edge; the child carries each into the outline of its own shape
 // (the drag system in src/game/drag.ts). A wrong outline sends it home: quietly in the first two levels, a mistake after
 const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72;
-interface Pair { art: ShapeArt; look: number; sc: number; w: number; h: number; piece: Piece | null; want: string }
+interface Pair { art: ShapeArt; look: number; sc: number; tint: string; w: number; h: number; piece: Piece | null; want: string }
 interface Item extends DragItem { pair: Pair; born: number; landAt: number }
 interface Slot extends DragTarget { pair: Pair; jx: number; jy: number; doneAt: number; shakeAt: number }
 interface Box { x: number; y: number; w: number; h: number }
@@ -77,14 +77,17 @@ export function initShapes() {
 // What was asked least comes first, never what the last round had; a look-alike pair only where the level asks for one
 function pickPairs(): Pair[] {
   const L = shapeLV(), byId = (id: string) => SHAPE_ART.find(a => a.id === id)!, last5 = G.level === SHAPE_LEVELS.length - 1, twin = (id: string) => LOOKALIKES.find(g => g.ids.includes(id))?.ids;
-  let picked: [ShapeArt, number][] = [], ids = new Set<string>();
+  let picked: [ShapeArt, number, number][] = [], ids = new Set<string>();
   for (let tries = 0; tries < 8; tries++) {
     const due = new Map(SHAPE_ART.map(a => [a.id, (asked.get(a.id) ?? 0) + Math.random() * .9 + (last.has(a.id) ? 2 : 0)]));
     const d = (id: string) => due.get(id)!;
     picked = []; ids = new Set();
-    const add = (id: string, sc = 1) => { ids.add(id); picked.push([byId(id), sc]); };
+    const add = (id: string, sc = 1, look = Math.floor(Math.random() * byId(id).looks)) => { ids.add(id); picked.push([byId(id), sc, look]); };
     LOOKALIKES.filter(g => !g.last || last5).map(g => g.ids).sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
-    if (L.sized) { const id = SIZED.filter(k => !ids.has(k)).sort((a, b) => d(a) - d(b))[0]; add(id, BIG); add(id, SMALL); }
+    if (L.sized) {   // never the same picture in two sizes: big and small differ in colour too
+      const a = SHAPE_ART.filter(o => o.pair && !ids.has(o.id)).sort((p, q) => d(p.id) - d(q.id))[0], [lb, ls] = shuffle([...a.pair!]);
+      add(a.id, BIG, lb); add(a.id, SMALL, ls);
+    }
     for (const a of [...SHAPE_ART].sort((a, b) => d(a.id) - d(b.id))) {
       if (picked.length >= L.pairs) break;
       if (!ids.has(a.id) && !twin(a.id)?.some(o => ids.has(o))) add(a.id);
@@ -93,8 +96,7 @@ function pickPairs(): Pair[] {
   }
   lastSet = [...ids].sort().join(); last = ids;
   ids.forEach(id => asked.set(id, (asked.get(id) ?? 0) + 1));
-  const looks = new Map([...ids].map(id => [id, Math.floor(Math.random() * byId(id).looks)]));
-  return picked.map(([art, sc]) => ({ art, look: looks.get(art.id)!, sc, w: 0, h: 0, piece: null, want: "" }));
+  return picked.map(([art, sc, look]) => ({ art, look, sc, tint: sc !== 1 && art.color ? art.color(look) : "#fff", w: 0, h: 0, piece: null, want: "" }));
 }
 
 const aspect = (svg: string) => { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return m ? +m[1] / +m[2] : 1; };
@@ -102,7 +104,7 @@ const rtl = () => document.documentElement.dir === "rtl";
 // The tray along the bottom or the side where reading starts, in one or two lines, and the outlines in a grid in the
 // rest: the biggest pictures that fit, and of nearly as big ones the roomiest
 function fitAt(side: boolean, lines: number, Z: number): Fit | null {
-  const n = pairs.length, big = Z * Math.max(...pairs.map(p => p.sc)), C = big * 1.06, g = C * .1, pad = C * .1;
+  const n = pairs.length, big = Z * Math.max(...pairs.map(p => p.sc)), C = big * 1.24, g = C * .08, pad = C * .09;
   const M = clamp(G.MIN * .03, 8, 18), top = G.TOP_PAD + 4, m = Math.ceil(n / lines);
   const len = m * C + (m - 1) * g + 2 * pad, thick = lines * C + (lines - 1) * g + 2 * pad;
   let tray: Box, x0: number, x1: number, y1: number;
@@ -170,7 +172,7 @@ function makePieces() {
     if (p.want === want) return;
     p.want = want;
     const life = (p.art.life?.(p.look) ?? []).map(s => canvasSVG(p.art, p.look, s));
-    return makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
+    return makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), p.tint, life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
   }));
 }
 
@@ -316,6 +318,7 @@ export const shapesInfo = () => ({
   level: G.level, round: G.caughtInLevel, phase, kb, idle, hint: hint ? pairs.indexOf(hint) : -1,
   held: board.held()?.key ?? null, selI: selI?.key ?? null, selT: selT?.key ?? null,
   tray: trayEl ? { x: parseFloat(trayEl.style.left), y: parseFloat(trayEl.style.top), w: parseFloat(trayEl.style.width), h: parseFloat(trayEl.style.height) } : null,
-  items: board.items.map(i => ({ key: i.key, kind: i.pair.art.id, sc: i.pair.sc, x: i.x, y: i.y, r: i.r, w: i.pair.w, h: i.pair.h, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
+  cell: trayEl?.firstElementChild ? parseFloat((trayEl.firstElementChild as HTMLElement).style.width) : 0,
+  items: board.items.map(i => ({ key: i.key, kind: i.pair.art.id, look: i.pair.look, sc: i.pair.sc, x: i.x, y: i.y, r: i.r, w: i.pair.w, h: i.pair.h, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
   targets: board.targets.map(t => ({ key: t.key, kind: t.pair.art.id, x: t.x, y: t.y, r: t.r })),
 });
