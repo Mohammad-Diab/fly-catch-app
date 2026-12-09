@@ -35,7 +35,7 @@ export function syncNetArt() {
 
 // Net follows the mouse; the system cursor hides only while it's shown
 export function syncCursor() {
-  const aim = G.running && !G.paused && G.usingMouse && G.mouseIn && !G.overUI && !(G.MODE === "ants" && G.antPick) && G.MODE !== "find";
+  const aim = G.running && !G.paused && G.usingMouse && G.mouseIn && !G.overUI && !(G.MODE === "ants" && G.antPick) && G.MODE !== "find" && G.MODE !== "shapes";
   glass.classList.toggle("aiming", aim);
   cursorNet.classList.toggle("away", !aim || G.swooping);
 }

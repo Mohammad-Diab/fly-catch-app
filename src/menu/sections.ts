@@ -47,7 +47,7 @@ export function initMenu() {
   addIcon(ico("antBtn"), antLook, icoShadow);
 
   cats.querySelectorAll<HTMLElement>("[data-peek]").forEach(e => { e.innerHTML = PEEKS[e.dataset.peek!](); });
-  cats.style.setProperty("--most", String(Math.max(...[...cats.querySelectorAll(".tiles")].map(t => t.children.length))));
+  cats.style.setProperty("--most", String(Math.min(4, Math.max(...[...cats.querySelectorAll(".tiles")].map(t => t.children.length)))));   // a longer shelf wraps
   cats.addEventListener("click", e => {
     const t = e.target as Element, door = t.closest<HTMLElement>(".door"), back = t.closest(".room-back");
     if (!door && !back) return;

@@ -4,7 +4,7 @@ import type { FindDeco, FindThing } from "../find/game";
 import type { Fly } from "../flies/game";
 import type { BeeFlower } from "../flies/look";
 
-export type Mode = "kids" | "bees" | "challenge" | "butterflies" | "ants" | "find";
+export type Mode = "kids" | "bees" | "challenge" | "butterflies" | "ants" | "find" | "shapes";
 
 // The game's shared mutable state: every value more than one module reads or writes lives here, read and written as G.x
 export const G = {
