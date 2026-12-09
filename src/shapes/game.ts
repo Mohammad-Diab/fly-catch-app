@@ -29,7 +29,7 @@ const mistakes = () => G.level >= 2;   // the first two levels are mistake-free 
 // The pictures wait in a wooden tray along one edge; the child carries each into the outline of its own shape
 // (the drag system in src/game/drag.ts). A wrong outline sends it home: quietly in the first two levels, a mistake after
 const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72;
-interface Pair { art: ShapeArt; look: number; sc: number; tint: string; w: number; h: number; piece: Piece | null; want: string }
+interface Pair { art: ShapeArt; look: number; sc: number; w: number; h: number; piece: Piece | null; want: string }
 interface Item extends DragItem { pair: Pair; born: number; landAt: number }
 interface Slot extends DragTarget { pair: Pair; jx: number; jy: number; doneAt: number; shakeAt: number }
 interface Box { x: number; y: number; w: number; h: number }
@@ -96,7 +96,7 @@ function pickPairs(): Pair[] {
   }
   lastSet = [...ids].sort().join(); last = ids;
   ids.forEach(id => asked.set(id, (asked.get(id) ?? 0) + 1));
-  return picked.map(([art, sc, look]) => ({ art, look, sc, tint: sc !== 1 && art.color ? art.color(look) : "#fff", w: 0, h: 0, piece: null, want: "" }));
+  return picked.map(([art, sc, look]) => ({ art, look, sc, w: 0, h: 0, piece: null, want: "" }));
 }
 
 const aspect = (svg: string) => { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return m ? +m[1] / +m[2] : 1; };
@@ -172,7 +172,7 @@ function makePieces() {
     if (p.want === want) return;
     p.want = want;
     const life = (p.art.life?.(p.look) ?? []).map(s => canvasSVG(p.art, p.look, s));
-    return makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), p.tint, life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
+    return makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
   }));
 }
 
