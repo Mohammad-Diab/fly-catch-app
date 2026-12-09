@@ -3,6 +3,7 @@ import { bfTap } from "../butterflies/game";
 import { findKey, findTap } from "../find/game";
 import { catchFly, dodge, isAlive, isBee, leaving, registerCatch, type Fly } from "../flies/game";
 import { glass } from "./dom";
+import { dragCancel, dragDown, dragLost, dragPointer, dragUp } from "./drag";
 import { scoreSwing } from "./flow";
 import { beeAlert, combo } from "./hud";
 import { CH, isCh } from "./levels";
@@ -21,9 +22,12 @@ export function initPointer() {
     if (!G.running) return;
     if ((e.target as Element).closest("button, .overlay.show")) return;
     const r = glass.getBoundingClientRect();
+    if (dragDown(e, e.clientX - r.left, e.clientY - r.top)) { e.preventDefault(); return; }
     playTap(e.clientX - r.left, e.clientY - r.top, e.pointerType === "mouse");
   });
   glass.addEventListener("pointermove", e => {
+    const r = glass.getBoundingClientRect();
+    dragPointer(e, e.clientX - r.left, e.clientY - r.top);
     G.usingMouse = e.pointerType === "mouse";
     if (!G.usingMouse) { syncCursor(); return; }
     G.lastMouse = { x: e.clientX, y: e.clientY };
@@ -33,6 +37,10 @@ export function initPointer() {
     syncCursor();
   });
   glass.addEventListener("pointerleave", () => { G.mouseIn = false; syncCursor(); });
+  glass.addEventListener("pointerup", dragUp);
+  glass.addEventListener("pointercancel", dragLost);
+  glass.addEventListener("lostpointercapture", e => { if (e.target === glass) dragLost(e); });   // not a picture under the finger handing it to the glass
+  addEventListener("blur", () => dragCancel());
   glass.addEventListener("contextmenu", e => e.preventDefault());
 }
 

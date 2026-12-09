@@ -10,6 +10,7 @@ import { moveMenu, resetMenu } from "../menu/motion";
 import { bake, moveClouds, updateLight } from "../render/sky";
 import { lowerQuality } from "../render/sprites";
 import { stage, startScreen } from "./dom";
+import { drawDrag, dragBusy, dragStep } from "./drag";
 import { finish } from "./flow";
 import { renderTime } from "./hud";
 import { isCh } from "./levels";
@@ -30,15 +31,17 @@ function drawAnts(x: CanvasRenderingContext2D) {
   }
 }
 function drawStage() {
-  if (!stage.begin(G.flies.length > 0 || G.beeFlowers.length > 0 || G.bugs.length > 0 || G.garden.length > 0 || G.ants.length > 0 || G.foods.length > 0)) return;
+  if (!stage.begin(G.flies.length > 0 || G.beeFlowers.length > 0 || G.bugs.length > 0 || G.garden.length > 0 || G.ants.length > 0 || G.foods.length > 0 || dragBusy())) return;
   const x = stage.x, d = stage.dpr, sha = G.sha;
   for (const fl of G.beeFlowers) drawBeeFlower(x, fl);
   for (const fl of G.garden) if (!gardenGone(fl)) drawGarden(x, fl);
   for (const fl of G.garden) if (fl.slotAt) drawSlot(x, fl.k, fl.slotAt.x, fl.slotAt.y, G.B * .9, fl.t);
   for (const b of G.bugs) drawBug(x, b, sha);
   if (G.ants.length || G.foods.length) drawAnts(x);
+  drawDrag(x, false);
   for (const f of G.flies) if (!f.top) drawFlier(x, f, G.S * f.sc, sha, d);
   for (const f of G.flies) if (f.top) drawFlier(x, f, G.S * f.sc, sha, d);   // a caught fly stays in front
+  drawDrag(x, true);
 }
 let last = 0, lastLight = 0;
 const FLY_BUZZ = .024;   // single fly volume
@@ -81,6 +84,7 @@ function frame(t: number) {
   if (!G.paused && !document.hidden && (G.bugs.length || G.bfFlowers.length)) bfStep(dt);
   if (!G.paused && !document.hidden && G.MODE === "ants" && (G.running || G.ants.length)) antStep(dt);
   if (!G.paused && !document.hidden && G.MODE === "find" && G.running) findStep(dt);
+  if (!G.paused && !document.hidden) dragStep(dt);
   if (!G.paused && !document.hidden) {
     cloudDt += dt;
     if (!menu || menuTick) { moveClouds(cloudDt); cloudDt = 0; }

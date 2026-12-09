@@ -6,6 +6,7 @@ import { openSection } from "../menu/sections";
 import { fitCards } from "../ui/cards";
 import { holdLink } from "../ui/hold";
 import { endScreen, flora, glass, hud, lvNum, startScreen } from "./dom";
+import { dragCancel } from "./drag";
 import { confetti, floatPoints, renderStars, renderStats } from "./hud";
 import { T } from "./lang";
 import { ALLOT, MULTI, TIME_PTS, isCh, sizePts } from "./levels";
@@ -165,6 +166,7 @@ export function initPlayButtons() {
 export function pauseGame() {
   if (!G.running || G.paused) return;
   G.paused = true;
+  dragCancel(true);
   glass.classList.add("paused");
   fitCards(); $("pauseScreen").classList.add("show");
   syncCursor();
@@ -213,6 +215,6 @@ export function initPause() {
 }
 export function watchHidden() {
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { pauseGame(); sfx.suspend(); } else sfx.resume();
+    if (document.hidden) { dragCancel(true); pauseGame(); sfx.suspend(); } else sfx.resume();
   });
 }

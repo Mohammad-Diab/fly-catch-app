@@ -3,6 +3,7 @@ import { initButterflies } from "./butterflies/game";
 import { initFind } from "./find/game";
 import { keepFliesIn } from "./flies/game";
 import { glass, stage } from "./game/dom";
+import { dragCancel } from "./game/drag";
 import { initPause, initPlayButtons, watchHidden } from "./game/flow";
 import { renderStars } from "./game/hud";
 import { initKeys, initPointer } from "./game/input";
@@ -30,7 +31,7 @@ const VERSION = "2.0.0";
 window.GAME_VERSION = VERSION;
 console.info("Fly Catcher v" + VERSION);
 // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-const BUILD = 126;
+const BUILD = 127;
 const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
 const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
 document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -57,7 +58,7 @@ if (dev) window.__fc = { flies: () => G.flies, bugs: () => G.bugs, ants: () => G
 startLoop();
 watchHidden();
 initCards();
-addEventListener("resize", () => { measure(); keepFliesIn(); });
+addEventListener("resize", () => { dragCancel(true); measure(); keepFliesIn(); });
 
 document.body.dataset.mode = G.MODE;
 syncNetArt();
