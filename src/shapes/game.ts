@@ -8,7 +8,7 @@ import { G } from "../game/state";
 import { clamp, rand, shuffle } from "../game/utils";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
-import { LOOKALIKES, SHAPES_ICO, SHAPE_ART, SIZED, type ShapeArt, canvasSVG } from "./art";
+import { LOOKALIKES, SHAPES_ICO, SHAPE_ART, SIZED, type ShapeArt, canvasSVG, featureSVG } from "./art";
 import { drawOutline, drawPiece, drawRing } from "./draw";
 import { type Piece, makePiece } from "./look";
 
@@ -20,7 +20,7 @@ export const SHAPE_LEVELS: ShapeLevel[] = [
   { goal: 3, pairs: 3, alike: 0, sized: false, size: .24 },
   { goal: 3, pairs: 3, alike: 1, sized: false, size: .23 },
   { goal: 3, pairs: 4, alike: 1, sized: false, size: .21 },
-  { goal: 3, pairs: 5, alike: 1, sized: true, size: .2 },
+  { goal: 3, pairs: 4, alike: 1, sized: true, size: .2 },
 ];
 export const shapeLV = () => SHAPE_LEVELS[G.level];
 const mistakes = () => G.level >= 2;   // the first two levels are mistake-free on purpose
@@ -76,14 +76,14 @@ export function initShapes() {
 
 // What was asked least comes first, never what the last round had; a look-alike pair only where the level asks for one
 function pickPairs(): Pair[] {
-  const L = shapeLV(), byId = (id: string) => SHAPE_ART.find(a => a.id === id)!, twin = (id: string) => LOOKALIKES.find(g => g.includes(id));
+  const L = shapeLV(), byId = (id: string) => SHAPE_ART.find(a => a.id === id)!, last5 = G.level === SHAPE_LEVELS.length - 1, twin = (id: string) => LOOKALIKES.find(g => g.ids.includes(id))?.ids;
   let picked: [ShapeArt, number][] = [], ids = new Set<string>();
   for (let tries = 0; tries < 8; tries++) {
     const due = new Map(SHAPE_ART.map(a => [a.id, (asked.get(a.id) ?? 0) + Math.random() * .9 + (last.has(a.id) ? 2 : 0)]));
     const d = (id: string) => due.get(id)!;
     picked = []; ids = new Set();
     const add = (id: string, sc = 1) => { ids.add(id); picked.push([byId(id), sc]); };
-    [...LOOKALIKES].sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
+    LOOKALIKES.filter(g => !g.last || last5).map(g => g.ids).sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
     if (L.sized) { const id = SIZED.filter(k => !ids.has(k)).sort((a, b) => d(a) - d(b))[0]; add(id, BIG); add(id, SMALL); }
     for (const a of [...SHAPE_ART].sort((a, b) => d(a.id) - d(b.id))) {
       if (picked.length >= L.pairs) break;
@@ -170,7 +170,7 @@ function makePieces() {
     if (p.want === want) return;
     p.want = want;
     const life = (p.art.life?.(p.look) ?? []).map(s => canvasSVG(p.art, p.look, s));
-    return makePiece(canvasSVG(p.art, p.look), life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
+    return makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
   }));
 }
 

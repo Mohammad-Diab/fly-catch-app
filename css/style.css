@@ -6,7 +6,7 @@
   src:url(../fonts/baloo-bhaijaan-2-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 
 :root{
-  --build:129;
+  --build:130;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
@@ -591,10 +591,10 @@ html.split-cards .menu.doors .big.tile{--cols:3}
 .sico svg{width:68%;height:68%;display:block}
 .menu.shelves .sico{display:grid}
 .menu.shelves .tiles{justify-content:flex-start}
-.menu.shelves .big.tile{--cols:var(--most,3);font-size:clamp(14px,2.6vmin,18px)}
+.menu.shelves .big.tile{--cols:var(--most,3);font-size:clamp(14px,2.6vmin,18px);aspect-ratio:1}
 .card.menu.shelves{width:min(92%,560px)}
-html.split-cards .card.menu.shelves,.card.menu.shelves.side{width:min(96%,1000px)}
-.card.menu.shelves.side{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-areas:"top top" "intro actions" "foot actions";column-gap:clamp(18px,4vw,44px)}
+html.split-cards .card.menu.shelves,.card.menu.shelves.side{width:min(96%,1100px)}
+.card.menu.shelves.side{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);grid-template-areas:"top top" "intro actions" "foot actions";column-gap:clamp(18px,4vw,44px)}
 :where(.card.fit2) .peek i{width:2em}
 :where(.card.fit4) .peek{display:none}
 :where(.card.fit3) .door{padding-block:.5em .6em}
