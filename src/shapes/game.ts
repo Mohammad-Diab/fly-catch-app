@@ -1,8 +1,7 @@
 import { flora, stage } from "../game/dom";
 import { type DragItem, type DragPose, type DragTarget, dragBoard } from "../game/drag";
 import { finish } from "../game/flow";
-import { beeAlert, burst, levelUp, renderStars } from "../game/hud";
-import { miss } from "../game/miss";
+import { burst, levelUp, renderStars } from "../game/hud";
 import { sfx } from "../game/sound";
 import { G } from "../game/state";
 import { clamp, rand, shuffle } from "../game/utils";
@@ -23,17 +22,16 @@ export const SHAPE_LEVELS: ShapeLevel[] = [
   { goal: 3, pairs: 4, alike: 1, sized: true, size: .2 },
 ];
 export const shapeLV = () => SHAPE_LEVELS[G.level];
-const mistakes = () => G.level >= 2;   // the first two levels are mistake-free on purpose
 
 // ================= Put it in its place =================
 // The pictures wait in a wooden tray along one edge; the child carries each into the outline of its own shape
-// (the drag system in src/game/drag.ts). A wrong outline sends it home: quietly in the first two levels, a mistake after
+// (the drag system in src/game/drag.ts). A Play mode: a wrong outline just sends the picture home, never a mistake
 const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72;
 interface Pair { art: ShapeArt; look: number; sc: number; w: number; h: number; piece: Piece | null; want: string }
 interface Item extends DragItem { pair: Pair; born: number; landAt: number }
-interface Slot extends DragTarget { pair: Pair; jx: number; jy: number; doneAt: number; shakeAt: number }
+interface Slot extends DragTarget { pair: Pair; jx: number; jy: number; doneAt: number }
 interface Box { x: number; y: number; w: number; h: number }
-interface Fit { Z: number; room: number; side: boolean; tray: Box; cells: { x: number; y: number }[]; C: number; spots: { x: number; y: number }[]; spare: number }
+interface Fit { Z: number; tray: Box; cells: { x: number; y: number }[]; C: number; spots: { x: number; y: number }[]; spare: number }
 
 let pairs: Pair[] = [], items: Item[] = [], slots: Slot[] = [];
 let trayEl: HTMLDivElement | null = null, groundEl: HTMLDivElement | null = null;
@@ -60,14 +58,7 @@ const board = dragBoard<Item, Slot>({
     if (selI === i) selI = kb ? readingFirst(left) : null;
     if (!left.length) roundDone();
   },
-  miss(_i, t) {
-    idle = 0; nextHint = HINT;
-    if (!t || !mistakes()) return false;
-    t.shakeAt = clock;
-    beeAlert(t.x, t.y - t.r - G.MIN * .06, "shapeNo");
-    miss.sayNow();
-    return true;
-  },
+  miss() { idle = 0; nextHint = HINT; },
 });
 
 export function initShapes() {
@@ -101,8 +92,8 @@ function pickPairs(): Pair[] {
 
 const aspect = (svg: string) => { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return m ? +m[1] / +m[2] : 1; };
 const rtl = () => document.documentElement.dir === "rtl";
-// The tray along the bottom or the side where reading starts, in one or two lines, and the outlines in a grid in the
-// rest: the biggest pictures that fit, and of nearly as big ones the roomiest
+// The tray along the bottom of an upright screen or the side where reading starts on a wide one, in one or two lines,
+// and the outlines in a grid in the rest: the biggest pictures that fit
 function fitAt(side: boolean, lines: number, Z: number): Fit | null {
   const n = pairs.length, big = Z * Math.max(...pairs.map(p => p.sc)), C = big * 1.24, g = C * .08, pad = C * .09;
   const M = clamp(G.MIN * .03, 8, 18), top = G.TOP_PAD + 4, m = Math.ceil(n / lines);
@@ -137,15 +128,16 @@ function fitAt(side: boolean, lines: number, Z: number): Fit | null {
     const row = Math.floor(k / best.cols), inRow = Math.min(best.cols, n - row * best.cols);
     spots.push({ x: gx + (best.cols - inRow) * cw / 2 + (k % best.cols + .5) * cw, y: gy + (row + .5) * ch });
   }
-  return { Z, room: best.room / need, side, tray, cells, C, spots, spare: Math.max(0, Math.min(cw, ch) - need) / 2 };
+  return { Z, tray, cells, C, spots, spare: Math.max(0, Math.min(cw, ch) - need) / 2 };
 }
 function layout() {
   if (!pairs.length) return;
   const Z0 = clamp(G.MIN * shapeLV().size, 56, 170), fits: Fit[] = [];
-  for (const side of [false, true]) for (const lines of pairs.length > 2 ? [1, 2] : [1]) {
+  const side = G.W > G.H;   // the tray keeps its place on a screen: along the bottom upright, at the reading-start side wide
+  for (const lines of pairs.length > 2 ? [1, 2] : [1]) {
     for (let Z = Z0; Z >= Z0 * .4; Z *= .96) { const f = fitAt(side, lines, Z); if (f) { fits.push(f); break; } }
   }
-  const top = Math.max(...fits.map(f => f.Z)), fit = fits.filter(f => f.Z >= top * .97).sort((a, b) => b.room - a.room)[0];
+  const top = Math.max(...fits.map(f => f.Z)), fit = fits.find(f => f.Z >= top * .85);   // one line unless that makes the pictures much smaller
   if (!fit) return;
   for (const p of pairs) {
     const a = aspect(p.art.svg(p.look)), box = fit.Z * p.sc;
@@ -182,7 +174,7 @@ function newRound(wait: number) {
   phase = "wait"; ready = waited = false; hint = null; cheerAt = outAt = -1; selI = selT = null;
   pairs = pickPairs();
   items = shuffle(pairs.map((pair, k): Item => ({ key: k, x: 0, y: 0, r: 0, pair, born: 0, landAt: -1 })));
-  slots = shuffle(pairs.map((pair, k): Slot => ({ key: k, x: 0, y: 0, r: 0, pair, jx: rand(-1, 1), jy: rand(-1, 1), doneAt: -1, shakeAt: -1 })));
+  slots = shuffle(pairs.map((pair, k): Slot => ({ key: k, x: 0, y: 0, r: 0, pair, jx: rand(-1, 1), jy: rand(-1, 1), doneAt: -1 })));
   layout();
   makePieces().then(() => { if (g === gen) ready = true; });
   after(wait, () => { if (g === gen) waited = true; });
@@ -262,15 +254,13 @@ export function drawShapes(x: CanvasRenderingContext2D) {
   for (const t of board.targets) {
     const pc = t.pair.piece;
     if (!pc || a0 <= 0) continue;
-    let k = 1, cx = t.x, a = a0;
+    let k = 1, a = a0;
     if (t.doneAt >= 0) a *= 1 - .5 * clamp((clock - t.doneAt) / .4, 0, 1);
     if (!calm.matches) {
-      const s = clock - t.shakeAt;
-      if (t.shakeAt >= 0 && s < .45) cx += Math.sin(s * 42) * (1 - s / .45) * G.MIN * .018;
       if (hint === t.pair && t.doneAt < 0) k = 1 + .14 * bump();
     }
-    drawOutline(x, pc, cx, t.y, t.pair.w, a, k);
-    if (calm.matches && hint === t.pair && t.doneAt < 0 && bump() > .5) drawOutline(x, pc, cx, t.y, t.pair.w, a, 1);
+    drawOutline(x, pc, t.x, t.y, t.pair.w, a, k);
+    if (calm.matches && hint === t.pair && t.doneAt < 0 && bump() > .5) drawOutline(x, pc, t.x, t.y, t.pair.w, a, 1);
   }
   if (!kb || phase !== "play") return;
   const held = board.held(), on = held ? selT : selI;
