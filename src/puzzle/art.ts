@@ -103,15 +103,15 @@ export const SCENES: Scene[] = [
   // Three strips
   { id: "s-garden", cut: "3x1", ground: 128, props: [P("sun", 250, 38, 52), P("flower", 50, 122, 112, { look: 2 }), P("mushroom", 250, 146, 80, { look: 1 }), P("butterfly", 150, 72, 84)] },
   { id: "s-ants", cut: "3x1", ground: 128, props: [P("sun", 46, 40, 52), P("cloud", 250, 46, 72), P("hill", 50, 156, 96), P("food", 250, 152, 70, { look: 3 }), P("ant", 150, 156, 92)] },
-  { id: "s-fly", cut: "3x1", ground: 128, props: [P("stone", 50, 168, 40), P("stone", 250, 170, 30), P("daisy", 150, 124, 116), P("fly", 50, 76, 74), P("bee", 250, 74, 74)] },
+  { id: "s-fly", cut: "3x1", ground: 128, props: [P("stone", 50, 168, 40), P("daisy", 150, 124, 116), P("fly", 50, 76, 74), P("bee", 250, 74, 74)] },
   { id: "s-bugs", cut: "3x1", ground: 128, props: [P("cloud", 150, 46, 72), P("leaf", 50, 150, 90), P("mushroom", 150, 146, 82, { look: 2 }), P("ladybug", 50, 142, 56, { rot: -15 }), P("butterfly", 250, 76, 80, { look: 2 })] },
   // Four quarters
-  { id: "q-sun", cut: "2x2", ground: 108, props: [P("sun", 75, 50, 72), P("mushroom", 75, 152, 80), P("butterfly", 225, 50, 82, { look: 3 }), P("ant", 225, 156, 104)] },
+  { id: "q-sun", cut: "2x2", ground: 108, props: [P("sun", 75, 50, 72), P("mushroom", 75, 152, 80), P("butterfly", 225, 50, 82, { look: 3 }), P("ant", 225, 156, 104, { flip: true })] },
   { id: "q-bee", cut: "2x2", ground: 108, props: [P("cloud", 225, 50, 100), P("leaf", 225, 156, 100), P("daisy", 75, 150, 88, { look: 3 }), P("bee", 75, 50, 78), P("ladybug", 222, 148, 60, { rot: 15 })] },
   { id: "q-ant", cut: "2x2", ground: 108, props: [P("food", 225, 152, 72, { look: 1 }), P("butterfly", 75, 50, 82, { look: 1 }), P("fly", 225, 50, 72), P("ant", 75, 156, 104)] },
   { id: "q-mush", cut: "2x2", ground: 108, props: [P("sun", 75, 50, 70), P("flower", 75, 150, 92), P("mushroom", 225, 152, 78, { look: 4 }), P("bee", 225, 52, 76)] },
   // Six: three across, two down
-  { id: "x-red", cut: "3x2", ground: 106, props: [P("sun", 50, 48, 64), P("mushroom", 50, 152, 74), P("daisy", 150, 150, 90, { look: 1 }), P("butterfly", 150, 50, 74), P("bee", 250, 50, 70), P("ant", 250, 156, 90)] },
+  { id: "x-red", cut: "3x2", ground: 106, props: [P("sun", 50, 48, 64), P("mushroom", 50, 152, 74), P("daisy", 150, 150, 90, { look: 1 }), P("butterfly", 150, 50, 74), P("bee", 250, 50, 70), P("ant", 250, 156, 90, { flip: true })] },
   { id: "x-blue", cut: "3x2", ground: 106, props: [P("cloud", 50, 48, 84), P("leaf", 50, 156, 88), P("flower", 150, 150, 90, { look: 2 }), P("food", 250, 152, 64, { look: 2 }), P("fly", 150, 50, 66), P("butterfly", 250, 50, 74, { look: 1 }), P("ladybug", 48, 148, 54, { rot: -12 })] },
   { id: "x-bread", cut: "3x2", ground: 106, props: [P("sun", 150, 48, 64), P("food", 150, 152, 66, { look: 1 }), P("mushroom", 250, 152, 74, { look: 1 }), P("bee", 50, 50, 70), P("butterfly", 250, 50, 74, { look: 3 }), P("ant", 50, 156, 90)] },
   { id: "x-hill", cut: "3x2", ground: 106, props: [P("cloud", 150, 48, 84), P("hill", 150, 158, 94), P("leaf", 250, 156, 88), P("daisy", 50, 150, 90), P("butterfly", 50, 50, 74, { look: 2 }), P("fly", 250, 50, 66), P("ladybug", 250, 148, 54, { rot: 12 })] },

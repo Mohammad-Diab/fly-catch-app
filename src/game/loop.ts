@@ -9,7 +9,7 @@ import { drawIcons } from "../menu/icons";
 import { moveMenu, resetMenu } from "../menu/motion";
 import { bake, moveClouds, updateLight } from "../render/sky";
 import { lowerQuality } from "../render/sprites";
-import { drawPuzzle, puzzleStep } from "../puzzle/game";
+import { drawPuzzle, drawPuzzleTop, puzzleStep } from "../puzzle/game";
 import { drawShapes, shapesStep } from "../shapes/game";
 import { stage, startScreen } from "./dom";
 import { drawDrag, dragBusy, dragStep } from "./drag";
@@ -46,6 +46,7 @@ function drawStage() {
   for (const f of G.flies) if (!f.top) drawFlier(x, f, G.S * f.sc, sha, d);
   for (const f of G.flies) if (f.top) drawFlier(x, f, G.S * f.sc, sha, d);   // a caught fly stays in front
   drawDrag(x, true);
+  if (G.MODE === "puzzle") drawPuzzleTop(x);
 }
 let last = 0, lastLight = 0;
 const FLY_BUZZ = .024;   // single fly volume

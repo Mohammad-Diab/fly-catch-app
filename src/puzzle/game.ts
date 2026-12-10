@@ -213,7 +213,11 @@ export function drawPuzzle(x: CanvasRenderingContext2D) {
     const g = geo[hint.k], b = bump(), ga = calm.matches ? (b > .5 ? .8 : 0) : b * .9;
     if (ga > 0) { x.globalAlpha = ga * a; x.drawImage(pics.pieces[hint.k].glow, bx + g.ax - g.w / 2, by + g.ay - g.h / 2, g.w, g.h); x.globalAlpha = 1; }
   }
+}
+// The keyboard's choice, over the pieces
+export function drawPuzzleTop(x: CanvasRenderingContext2D) {
   if (!kb || phase !== "play" || !cut) return;
+  const { x: bx, y: by, w, h } = rect;
   if (board.held()) {
     if (selT) { const cw = w / cut.cols, ch = h / cut.rows; drawBox(x, bx + (selT.k % cut.cols) * cw, by + Math.floor(selT.k / cut.cols) * ch, cw, ch); }
   } else if (selI) { const p = board.pose(selI); drawRing(x, p.x, p.y, selI.r * 1.1 + 8); }
@@ -222,6 +226,8 @@ const BUZZ = [1, 2, 3, 2];
 function drawAlive(x: CanvasRenderingContext2D, b: Board) {
   const { x: bx, y: by, w, h } = rect, k = w / SW, u = calm.matches ? 0 : clamp((clock - doneAt - LINES) / ALIVE, 0, 1), on = u > 0 && u < 1;
   x.drawImage(b.bg, bx, by, w, h);
+  x.save();
+  x.beginPath(); x.rect(bx, by, w, h); x.clip();
   for (const act of b.actors) {
     const p = act.p, box = actorBox(p), art = boxOf(p), W = box.w * k, H = box.h * k;
     let X = bx + (box.x + box.w / 2) * k, Y = by + (box.y + box.h / 2) * k, f = 0, rot = 0, sy = 1;
@@ -240,6 +246,7 @@ function drawAlive(x: CanvasRenderingContext2D, b: Board) {
     x.drawImage(act.frames[f] ?? act.frames[0], X - px - W / 2, Y - py - H / 2, W, H);
     x.restore();
   }
+  x.restore();
 }
 
 // Keyboard: the arrows choose a piece in the tray, Space or Enter picks it up; then the arrows carry it over a place on
@@ -268,7 +275,7 @@ export function puzzleKey(e: KeyboardEvent, dir: readonly number[] | undefined, 
 
 // For the development tools (window.__fc.puzzle)
 export const puzzleInfo = () => ({
-  level: G.level, round: G.caughtInLevel, phase, kb, idle, hint: hint?.key ?? -1, scene: scene?.id ?? null, ts, board: rect,
+  level: G.level, round: G.caughtInLevel, phase, kb, idle, clock, hintAt, hint: hint?.key ?? -1, scene: scene?.id ?? null, ts, board: rect,
   held: board.held()?.key ?? null, selI: selI?.key ?? null, selT: selT?.key ?? null, ready: !!pics,
   tray: trayBox(trayEl), cell: trayEl?.firstElementChild ? parseFloat((trayEl.firstElementChild as HTMLElement).style.width) : 0,
   items: board.items.map(i => ({ key: i.key, x: i.x, y: i.y, r: i.r, w: geo[i.k].w * ts, h: geo[i.k].h * ts, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),

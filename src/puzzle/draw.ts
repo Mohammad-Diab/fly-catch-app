@@ -14,9 +14,10 @@ export function drawPiece(x: CanvasRenderingContext2D, pic: DragPic, pose: DragP
   x.globalAlpha = 1;
 }
 
-// The keyboard's choice of a place on the board: a dashed box in the net's colour, like the ring round a piece
+// The keyboard's choice of a place on the board: a dashed box in the net's colour, like the ring round a piece, just
+// outside the piece held over it
 export function drawBox(x: CanvasRenderingContext2D, bx: number, by: number, w: number, h: number) {
-  const m = 5, r = Math.min(w, h) * .12, u = Math.min(w, h) * .14;
+  const m = -(Math.max(w, h) * .07 + 8), r = Math.min(w, h) * .12, u = Math.min(w, h) * .14;
   x.save();
   x.setLineDash([u, u * .7]);
   x.beginPath();
