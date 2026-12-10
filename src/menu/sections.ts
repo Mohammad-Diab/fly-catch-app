@@ -8,6 +8,7 @@ import { measure } from "../game/measure";
 import { sfx } from "../game/sound";
 import { CUP_SVG, ICONS } from "../game/svg";
 import { $ } from "../game/utils";
+import { pieceSVG } from "../puzzle/art";
 import { addIcon, antLook, butterflyLook, flierLook } from "./icons";
 
 export function fillIcons() {
@@ -18,7 +19,7 @@ export function fillIcons() {
 // Play, Think and Challenge. Phones show three doors, each opening its section; bigger screens show every section as a shelf
 const cats = $("cats"), menuCard = startScreen.querySelector<HTMLElement>(".card")!;
 const PEEKS: Record<string, () => string> = { fly: () => wingsAt("fly", .5), bee: () => wingsAt("bee", .5), butterfly: () => butterflySVG(BF_COLORS[1]), ant: () => ANT_SVG, mushroom: () => mushroomSVG(MUSHROOM_COLORS[0]),
-  flower: () => gardenFlowerSVG(BF_COLORS[0], 0), food: () => FOODS[2], cup: () => CUP_SVG, ladybug: () => LADYBUG_SVG };
+  flower: () => gardenFlowerSVG(BF_COLORS[0], 0), food: () => FOODS[2], cup: () => CUP_SVG, ladybug: () => LADYBUG_SVG, puzzle: () => pieceSVG("door") };
 export function openSection(k: string, keys = false) {
   const was = cats.dataset.open;
   if (k) cats.dataset.open = k; else delete cats.dataset.open;

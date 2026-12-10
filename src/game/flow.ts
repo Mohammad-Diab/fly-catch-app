@@ -3,6 +3,7 @@ import { bfClear, bfFlyAway, bfNewPart } from "../butterflies/game";
 import { findClear, findStart } from "../find/game";
 import { fill, isAlive, wiltFlower, type Fly } from "../flies/game";
 import { openSection } from "../menu/sections";
+import { puzzleClear, puzzleStart } from "../puzzle/game";
 import { shapesClear, shapesStart } from "../shapes/game";
 import { fitCards } from "../ui/cards";
 import { holdLink } from "../ui/hold";
@@ -66,8 +67,8 @@ function showChEnd(done: boolean, bonus: number) {
 }
 
 function showEnd() {
-  const msg = endScreen.querySelector<HTMLElement>("[data-i18n='allCaught'], [data-i18n='allBf'], [data-i18n='allAnts'], [data-i18n='allFound'], [data-i18n='allPlaced']")!;
-  msg.dataset.i18n = G.MODE === "butterflies" ? "allBf" : G.MODE === "ants" ? "allAnts" : G.MODE === "find" ? "allFound" : G.MODE === "shapes" ? "allPlaced" : "allCaught"; msg.textContent = T(msg.dataset.i18n);
+  const msg = endScreen.querySelector<HTMLElement>("[data-i18n='allCaught'], [data-i18n='allBf'], [data-i18n='allAnts'], [data-i18n='allFound'], [data-i18n='allPlaced'], [data-i18n='allBuilt']")!;
+  msg.dataset.i18n = G.MODE === "butterflies" ? "allBf" : G.MODE === "ants" ? "allAnts" : G.MODE === "find" ? "allFound" : G.MODE === "shapes" ? "allPlaced" : G.MODE === "puzzle" ? "allBuilt" : "allCaught"; msg.textContent = T(msg.dataset.i18n);
   fitCards(); endScreen.classList.add("show");
   confetti(endScreen);
   const ab = $("againBtn");
@@ -87,7 +88,7 @@ export function startGame(mode?: Mode) {
   G.gen++;
   G.flies.forEach(f => { if (f.voice) f.voice.stop(); });
   G.flies = []; G.pending = 0; G.beeFlowers = [];
-  flora.innerHTML = ""; bfClear(); antClear(); findClear(); shapesClear();
+  flora.innerHTML = ""; bfClear(); antClear(); findClear(); shapesClear(); puzzleClear();
   G.level = 0; G.caughtInLevel = 0;
   G.gameOver = false; G.running = true; G.paused = false; G.resumeQueue = [];
   glass.classList.remove("paused"); $("pauseScreen").classList.remove("show");
@@ -104,7 +105,7 @@ export function startGame(mode?: Mode) {
   renderStats();
   measure();
   G.overUI = false; netToMouse(); syncCursor();   // show the net at the mouse right away
-  if (G.MODE === "butterflies") bfNewPart(); else if (G.MODE === "ants") antStart(); else if (G.MODE === "find") findStart(); else if (G.MODE === "shapes") shapesStart(); else fill();
+  if (G.MODE === "butterflies") bfNewPart(); else if (G.MODE === "ants") antStart(); else if (G.MODE === "find") findStart(); else if (G.MODE === "shapes") shapesStart(); else if (G.MODE === "puzzle") puzzleStart(); else fill();
 }
 
 // Challenge: points for a swing, with its catches (none is a miss)
@@ -132,6 +133,7 @@ function goStart() {
   $("againBtn").classList.remove("auto");
   if (G.MODE === "find") findClear();   // the picture would stay behind the menu
   if (G.MODE === "shapes") shapesClear();
+  if (G.MODE === "puzzle") puzzleClear();
   G.MODE = "kids"; document.body.classList.remove("challenge"); document.body.dataset.mode = G.MODE; syncNetArt();
   G.level = 0; G.caughtInLevel = 0; lvNum.textContent = ar(1); renderStars(false);
   startScreen.classList.add("show");
@@ -160,6 +162,7 @@ export function initPlayButtons() {
   $("antPickBtn").addEventListener("click", () => { G.antPick = true; startGame("ants"); });
   $("findBtn").addEventListener("click", () => startGame("find"));
   $("shapeBtn").addEventListener("click", () => startGame("shapes"));
+  $("puzzleBtn").addEventListener("click", () => startGame("puzzle"));
   $("chAgain").addEventListener("click", () => startGame("challenge"));
   $("chMenu").addEventListener("click", goStart);
   $("kidsMenu").addEventListener("click", goStart);
@@ -190,7 +193,7 @@ function quitGame() {   // back to start mid-game
   $("pauseScreen").classList.remove("show");
   G.gen++; G.pending = 0;
   G.flies.forEach(f => { if (f.voice) f.voice.stop(); });
-  G.flies = []; G.beeFlowers = []; flora.innerHTML = ""; bfClear(); antClear(); findClear(); shapesClear();
+  G.flies = []; G.beeFlowers = []; flora.innerHTML = ""; bfClear(); antClear(); findClear(); shapesClear(); puzzleClear();
   G.running = false; G.gameOver = true;
   document.body.classList.remove("playing");
   syncCursor(); goStart();

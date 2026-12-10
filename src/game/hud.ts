@@ -2,6 +2,7 @@ import { ANT_SVG } from "../ants/art";
 import { BF_COLORS, butterflySVG } from "../butterflies/art";
 import { bfLV } from "../butterflies/game";
 import { FLY_SVG } from "../flies/art";
+import { puzzleMinis } from "../puzzle/game";
 import { shapeMinis } from "../shapes/game";
 import { banner, fx, glass, lvNum, starsEl } from "./dom";
 import { T } from "./lang";
@@ -119,7 +120,7 @@ export function levelUp() {
   lvNum.textContent = ar(G.level + 1);
   if (isCh()) { G.timeLeft += ALLOT[G.level]; G.shownTime = -1; renderTime(); }
   const L = LV(), minis = G.MODE === "find" ? G.findThings.filter(t => t.wanted).map(t => `<span class="mini">${t.svg()}</span>`).join("") :   // what to find first
-    G.MODE === "shapes" ? shapeMinis() : !("flies" in L) ? "" : Array.from({ length: L.flies }, (_, i) =>
+    G.MODE === "shapes" ? shapeMinis() : G.MODE === "puzzle" ? puzzleMinis() : !("flies" in L) ? "" : Array.from({ length: L.flies }, (_, i) =>
       `<span class="mini">${G.MODE === "butterflies" ? butterflySVG((G.bfSet ? G.bfSet.all : BF_COLORS)[i % bfLV().colors]) : G.MODE === "ants" ? ANT_SVG : FLY_SVG}</span>`).join("");
   banner.innerHTML = `<div class="inner">
         <div class="b-title">${T("cheers")[G.level] || T("cheers")[1]}</div>

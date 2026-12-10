@@ -4,6 +4,7 @@ import { finish } from "../game/flow";
 import { burst, levelUp, renderStars } from "../game/hud";
 import { sfx } from "../game/sound";
 import { G } from "../game/state";
+import { type Tray, makeTray, placeTray, readingFirst, toward, trayAt, trayBox, traySide } from "../game/tray";
 import { clamp, rand, shuffle } from "../game/utils";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
@@ -30,8 +31,7 @@ const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72;
 interface Pair { art: ShapeArt; look: number; sc: number; w: number; h: number; piece: Piece | null; want: string }
 interface Item extends DragItem { pair: Pair; born: number; landAt: number }
 interface Slot extends DragTarget { pair: Pair; jx: number; jy: number; doneAt: number }
-interface Box { x: number; y: number; w: number; h: number }
-interface Fit { Z: number; tray: Box; cells: { x: number; y: number }[]; C: number; spots: { x: number; y: number }[]; spare: number }
+interface Fit { Z: number; t: Tray; spots: { x: number; y: number }[]; spare: number }
 
 let pairs: Pair[] = [], items: Item[] = [], slots: Slot[] = [];
 let trayEl: HTMLDivElement | null = null, groundEl: HTMLDivElement | null = null;
@@ -91,49 +91,29 @@ function pickPairs(): Pair[] {
 }
 
 const aspect = (svg: string) => { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return m ? +m[1] / +m[2] : 1; };
-const rtl = () => document.documentElement.dir === "rtl";
-// The tray along the bottom of an upright screen or the side where reading starts on a wide one, in one or two lines,
-// and the outlines in a grid in the rest: the biggest pictures that fit
+// The tray in one or two lines, and the outlines in a grid in the rest: the biggest pictures that fit
 function fitAt(side: boolean, lines: number, Z: number): Fit | null {
-  const n = pairs.length, big = Z * Math.max(...pairs.map(p => p.sc)), C = big * 1.24, g = C * .08, pad = C * .09;
-  const M = clamp(G.MIN * .03, 8, 18), top = G.TOP_PAD + 4, m = Math.ceil(n / lines);
-  const len = m * C + (m - 1) * g + 2 * pad, thick = lines * C + (lines - 1) * g + 2 * pad;
-  let tray: Box, x0: number, x1: number, y1: number;
-  if (!side) {
-    if (len > G.W - 2 * M) return null;
-    tray = { x: (G.W - len) / 2, y: G.H - M - thick, w: len, h: thick };
-    x0 = M; x1 = G.W - M; y1 = tray.y - M;
-  } else {
-    if (len > G.H - top - M) return null;
-    tray = { x: rtl() ? G.W - M - thick : M, y: top + (G.H - top - M - len) / 2, w: thick, h: len };
-    x0 = rtl() ? M : tray.x + thick + M; x1 = rtl() ? tray.x - M : G.W - M; y1 = G.H - M;
-  }
-  const need = big * 1.3, W = x1 - x0, H = y1 - top;
+  const n = pairs.length, big = Z * Math.max(...pairs.map(p => p.sc)), t = trayAt(n, big * 1.24, lines, side);
+  if (!t) return null;
+  const need = big * 1.3, { x: x0, y: top, w: W, h: H } = t.room;
   let best: { cols: number; rows: number; room: number } | null = null;
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols), room = Math.min(W / cols, H / rows);
     if (room >= need && (!best || room > best.room)) best = { cols, rows, room };
   }
   if (!best) return null;
-  // Cells along the tray, in reading order; a short last line sits in the middle
-  const cells: { x: number; y: number }[] = [];
-  for (let k = 0; k < n; k++) {
-    const line = Math.floor(k / m), at = k % m, inLine = Math.min(m, n - line * m), off = (m - inLine) * (C + g) / 2;
-    const along = off + pad + C / 2 + at * (C + g), across = pad + C / 2 + line * (C + g);
-    cells.push(side ? { x: tray.x + (rtl() ? tray.w - across : across), y: tray.y + along } : { x: tray.x + (rtl() ? tray.w - along : along), y: tray.y + across });
-  }
   const cw = Math.min(W / best.cols, need * 1.9), ch = Math.min(H / best.rows, need * 1.9);
   const gx = x0 + (W - cw * best.cols) / 2, gy = top + (H - ch * best.rows) / 2, spots: { x: number; y: number }[] = [];
   for (let k = 0; k < n; k++) {
     const row = Math.floor(k / best.cols), inRow = Math.min(best.cols, n - row * best.cols);
     spots.push({ x: gx + (best.cols - inRow) * cw / 2 + (k % best.cols + .5) * cw, y: gy + (row + .5) * ch });
   }
-  return { Z, tray, cells, C, spots, spare: Math.max(0, Math.min(cw, ch) - need) / 2 };
+  return { Z, t, spots, spare: Math.max(0, Math.min(cw, ch) - need) / 2 };
 }
 function layout() {
   if (!pairs.length) return;
   const Z0 = clamp(G.MIN * shapeLV().size, 56, 170), fits: Fit[] = [];
-  const side = G.W > G.H;   // the tray keeps its place on a screen: along the bottom upright, at the reading-start side wide
+  const side = traySide();
   for (const lines of pairs.length > 2 ? [1, 2] : [1]) {
     for (let Z = Z0; Z >= Z0 * .4; Z *= .96) { const f = fitAt(side, lines, Z); if (f) { fits.push(f); break; } }
   }
@@ -143,18 +123,10 @@ function layout() {
     const a = aspect(p.art.svg(p.look)), box = fit.Z * p.sc;
     p.w = a >= 1 ? box : box * a; p.h = a >= 1 ? box / a : box;
   }
-  items.forEach((i, k) => { Object.assign(i, fit.cells[k]); i.r = Math.max(i.pair.w, i.pair.h) / 2; });
+  items.forEach((i, k) => { Object.assign(i, fit.t.cells[k]); i.r = Math.max(i.pair.w, i.pair.h) / 2; });
   slots.forEach((t, k) => { const s = fit.spots[k]; t.x = s.x + t.jx * fit.spare * .8; t.y = s.y + t.jy * fit.spare * .8; t.r = Math.max(t.pair.w, t.pair.h) / 2; });
   if (groundEl) groundEl.style.top = G.TOP_PAD * .55 + "px";
-  if (trayEl) {
-    const { x, y, w, h } = fit.tray, s = trayEl.style;
-    s.left = x + "px"; s.top = y + "px"; s.width = w + "px"; s.height = h + "px"; s.borderRadius = fit.C * .3 + "px";
-    if (trayEl.children.length !== fit.cells.length) trayEl.innerHTML = "<i></i>".repeat(fit.cells.length);
-    [...trayEl.children].forEach((c, k) => {
-      const e = (c as HTMLElement).style, p = fit.cells[k];
-      e.left = p.x - x - fit.C / 2 + "px"; e.top = p.y - y - fit.C / 2 + "px"; e.width = e.height = fit.C + "px";
-    });
-  }
+  if (trayEl) placeTray(trayEl, fit.t);
 }
 // Pictures at the size they are drawn, made again after a resize; the old ones are drawn scaled meanwhile
 function makePieces() {
@@ -197,8 +169,8 @@ function roundDone() {
 }
 
 export function shapesStart() {
-  groundEl = document.createElement("div"); groundEl.className = "shapeground";
-  trayEl = document.createElement("div"); trayEl.className = "shapetray";
+  groundEl = document.createElement("div"); groundEl.className = "dragground";
+  trayEl = makeTray();
   flora.append(groundEl, trayEl);
   clock = 0; later = [];
   board.on();
@@ -269,18 +241,6 @@ export function drawShapes(x: CanvasRenderingContext2D) {
 
 // Keyboard: the arrows choose a picture in the tray, Space or Enter picks it up; then the arrows carry it over an
 // outline and Space or Enter puts it there (with none chosen it goes back)
-const readingFirst = <T extends { x: number; y: number }>(list: T[]) =>
-  [...list].sort((a, b) => Math.round(a.y / (G.MIN * .1)) - Math.round(b.y / (G.MIN * .1)) || (rtl() ? b.x - a.x : a.x - b.x))[0] ?? null;
-function toward<T extends { x: number; y: number }>(from: { x: number; y: number }, list: T[], dx: number, dy: number): T | null {
-  let best: T | null = null, wrap: T | null = null, bs = Infinity, ws = Infinity;
-  for (const o of list) {
-    if (o === from) continue;
-    const vx = o.x - from.x, vy = o.y - from.y, ahead = vx * dx + vy * dy, s = ahead + Math.abs(vx * dy - vy * dx) * 2;
-    if (ahead > 4 && s < bs) { bs = s; best = o; }
-    if (s < ws) { ws = s; wrap = o; }   // nothing that way: round to the far side
-  }
-  return best ?? wrap;
-}
 export function shapesKey(e: KeyboardEvent, dir: readonly number[] | undefined, act: boolean) {
   if (!dir && !act) return;
   e.preventDefault();
@@ -307,7 +267,7 @@ export function shapesKey(e: KeyboardEvent, dir: readonly number[] | undefined, 
 export const shapesInfo = () => ({
   level: G.level, round: G.caughtInLevel, phase, kb, idle, hint: hint ? pairs.indexOf(hint) : -1,
   held: board.held()?.key ?? null, selI: selI?.key ?? null, selT: selT?.key ?? null,
-  tray: trayEl ? { x: parseFloat(trayEl.style.left), y: parseFloat(trayEl.style.top), w: parseFloat(trayEl.style.width), h: parseFloat(trayEl.style.height) } : null,
+  tray: trayBox(trayEl),
   cell: trayEl?.firstElementChild ? parseFloat((trayEl.firstElementChild as HTMLElement).style.width) : 0,
   items: board.items.map(i => ({ key: i.key, kind: i.pair.art.id, look: i.pair.look, sc: i.pair.sc, x: i.x, y: i.y, r: i.r, w: i.pair.w, h: i.pair.h, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
   targets: board.targets.map(t => ({ key: t.key, kind: t.pair.art.id, x: t.x, y: t.y, r: t.r })),

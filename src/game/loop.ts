@@ -9,6 +9,7 @@ import { drawIcons } from "../menu/icons";
 import { moveMenu, resetMenu } from "../menu/motion";
 import { bake, moveClouds, updateLight } from "../render/sky";
 import { lowerQuality } from "../render/sprites";
+import { drawPuzzle, puzzleStep } from "../puzzle/game";
 import { drawShapes, shapesStep } from "../shapes/game";
 import { stage, startScreen } from "./dom";
 import { drawDrag, dragBusy, dragStep } from "./drag";
@@ -40,6 +41,7 @@ function drawStage() {
   for (const b of G.bugs) drawBug(x, b, sha);
   if (G.ants.length || G.foods.length) drawAnts(x);
   if (G.MODE === "shapes") drawShapes(x);
+  if (G.MODE === "puzzle") drawPuzzle(x);
   drawDrag(x, false);
   for (const f of G.flies) if (!f.top) drawFlier(x, f, G.S * f.sc, sha, d);
   for (const f of G.flies) if (f.top) drawFlier(x, f, G.S * f.sc, sha, d);   // a caught fly stays in front
@@ -87,6 +89,7 @@ function frame(t: number) {
   if (!G.paused && !document.hidden && G.MODE === "ants" && (G.running || G.ants.length)) antStep(dt);
   if (!G.paused && !document.hidden && G.MODE === "find" && G.running) findStep(dt);
   if (!G.paused && !document.hidden && G.MODE === "shapes") shapesStep(dt);
+  if (!G.paused && !document.hidden && G.MODE === "puzzle") puzzleStep(dt);
   if (!G.paused && !document.hidden) dragStep(dt);
   if (!G.paused && !document.hidden) {
     cloudDt += dt;

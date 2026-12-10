@@ -1,6 +1,7 @@
 import { antLV, type AntLevel } from "../ants/game";
 import { bfLV, type BfLevel } from "../butterflies/game";
 import { findLV, type FindLevel } from "../find/game";
+import { puzzleLV, type PuzzleLevel } from "../puzzle/game";
 import { shapeLV, type ShapeLevel } from "../shapes/game";
 import { G, type Mode } from "./state";
 import { clamp } from "./utils";
@@ -39,6 +40,6 @@ export const BEE = {
 export const FLY_LIFE = [25, 25];   // safety cap; flies normally leave after 3-4 rests
 export const sizePts = (sc: number) => clamp(1 / sc, .85, 1.45);   // smaller fly is harder, so more points
 export const isCh = () => G.MODE === "challenge";
-export type Level = FlyLevel | BfLevel | AntLevel | FindLevel | ShapeLevel;
+export type Level = FlyLevel | BfLevel | AntLevel | FindLevel | ShapeLevel | PuzzleLevel;
 export const flyLV = (): FlyLevel => isCh() ? CH_LEVELS[G.level] : LEVELS[G.level];
-export const LV = (): Level => isCh() ? CH_LEVELS[G.level] : G.MODE === "butterflies" ? bfLV() : G.MODE === "ants" ? antLV() : G.MODE === "find" ? findLV() : G.MODE === "shapes" ? shapeLV() : LEVELS[G.level];
+export const LV = (): Level => isCh() ? CH_LEVELS[G.level] : G.MODE === "butterflies" ? bfLV() : G.MODE === "ants" ? antLV() : G.MODE === "find" ? findLV() : G.MODE === "shapes" ? shapeLV() : G.MODE === "puzzle" ? puzzleLV() : LEVELS[G.level];

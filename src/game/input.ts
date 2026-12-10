@@ -2,6 +2,7 @@ import { antKey, antTap } from "../ants/game";
 import { bfTap } from "../butterflies/game";
 import { findKey, findTap } from "../find/game";
 import { catchFly, dodge, isAlive, isBee, leaving, registerCatch, type Fly } from "../flies/game";
+import { puzzleKey } from "../puzzle/game";
 import { shapesKey } from "../shapes/game";
 import { glass } from "./dom";
 import { dragCancel, dragDown, dragLost, dragPointer, dragUp } from "./drag";
@@ -48,7 +49,7 @@ export function initPointer() {
 // A tap or click on the play area, or Space with the keyboard net (mouse: the net is on screen and swoops from it)
 function playTap(px: number, py: number, mouse: boolean) {
   if (G.MODE === "find") { findTap(px, py); return; }
-  if (G.MODE === "shapes") return;   // a tap beside every picture: nothing to catch
+  if (G.MODE === "shapes" || G.MODE === "puzzle") return;   // a tap beside every picture: nothing to catch
   if (G.MODE === "ants") {
     if (G.antPick) return;
     const at = antTap(px, py);
@@ -137,6 +138,7 @@ export function initKeys() {
       return;
     }
     if (G.MODE === "shapes") { shapesKey(e, KEY_DIR[k], act); return; }
+    if (G.MODE === "puzzle") { puzzleKey(e, KEY_DIR[k], act); return; }
     if (G.MODE === "ants" && G.antPick) { antKey(e, k, act); return; }
     if (KEY_DIR[k]) {
       e.preventDefault();

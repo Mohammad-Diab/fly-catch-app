@@ -35,6 +35,7 @@ export interface DragBoard<I extends DragItem, T extends DragTarget> {
   held(): I | null;
   over(): T | null;   // the target the held item would drop on
   placed(item: I): T | null;
+  bound(item: I): T | null;   // its place once it is dropped there, while it still glides in too
   pose(item: I): DragPose;
   itemAt(x: number, y: number): I | null;
 }
@@ -192,6 +193,7 @@ export function dragBoard<I extends DragItem, T extends DragTarget>(hooks: DragH
     held: () => hold,
     over: () => hold ? overAt(hold, heldPose()) : null,
     placed: i => done.get(i) ?? null,
+    bound: i => done.get(i) ?? glides.get(i)?.to ?? null,
     pose,
     itemAt,
   };

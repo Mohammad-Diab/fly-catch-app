@@ -8,6 +8,7 @@ import { findMeasure } from "../find/game";
 import { PETALS } from "../flies/art";
 import { wantFliers, wantFlowers, type Kind } from "../flies/look";
 import { sizeIcons } from "../menu/icons";
+import { puzzleMeasure } from "../puzzle/game";
 import { shapesMeasure } from "../shapes/game";
 import { fitCards } from "../ui/cards";
 import { glass, hud, stage } from "./dom";
@@ -25,7 +26,7 @@ export function measure() {
   G.TOP_PAD = hud.getBoundingClientRect().height + 12;   // includes CSS zoom on large screens
   glass.style.setProperty("--fly", G.S + "px");
   stage.resize(G.W, G.H);
-  bfMeasure(); antMeasure(); findMeasure(); shapesMeasure(); prepareArt(); bfLayout();
+  bfMeasure(); antMeasure(); findMeasure(); shapesMeasure(); puzzleMeasure(); prepareArt(); bfLayout();
   sizeNet(cursorNet);
   fitCards(); sizeIcons();
 }

@@ -84,7 +84,7 @@ export function gardenFlowerSVG(k: BfColor, glow?: number) {
 }
 
 // Clips and gradients the pictures use: once in the page for the menu and HUD icons, and inside each canvas picture
-const defsFor = (ks: readonly BfColor[]) => `
+export const defsFor = (ks: readonly BfColor[]) => `
   <clipPath id="cu" clipPathUnits="userSpaceOnUse"><path d="${WING_UP}"/></clipPath>
   <clipPath id="cl" clipPathUnits="userSpaceOnUse"><path d="${WING_LOW}"/></clipPath>
   <clipPath id="cp" clipPathUnits="userSpaceOnUse"><ellipse cx="60" cy="24" rx="15" ry="22"/></clipPath>` +
