@@ -15,15 +15,17 @@ import { type Board, type Cut, cutFor, makeBoard, pieceGeo } from "./look";
 
 // Each level is three rounds, one picture each; its star comes once every piece is in its place.
 // cols × rows: how the picture is cut; tabs: real jigsaw knobs. board: the board's width, a share of the play area's short
-// side; tray: the pieces' size in the tray, the same way (never more than their size on the board)
+// side (down to BOARD_MIN of that when the tray needs the room); tray: the pieces' size in the tray, the same way (never
+// more than their size on the board)
 export interface PuzzleLevel { goal: number; cols: number; rows: number; tabs: boolean; board: number; tray: number }
 export const PUZZLE_LEVELS: PuzzleLevel[] = [
-  { goal: 3, cols: 2, rows: 1, tabs: false, board: .9, tray: .36 },
-  { goal: 3, cols: 3, rows: 1, tabs: false, board: .9, tray: .3 },
-  { goal: 3, cols: 2, rows: 2, tabs: false, board: .9, tray: .26 },
-  { goal: 3, cols: 3, rows: 2, tabs: false, board: .9, tray: .22 },
-  { goal: 3, cols: 3, rows: 2, tabs: true, board: .9, tray: .24 },
+  { goal: 3, cols: 2, rows: 1, tabs: false, board: .9, tray: .44 },
+  { goal: 3, cols: 3, rows: 1, tabs: false, board: .9, tray: .42 },
+  { goal: 3, cols: 2, rows: 2, tabs: false, board: .9, tray: .32 },
+  { goal: 3, cols: 3, rows: 2, tabs: false, board: .9, tray: .28 },
+  { goal: 3, cols: 3, rows: 2, tabs: true, board: .9, tray: .33 },
 ];
+const BOARD_MIN = .78;
 export const puzzleLV = () => PUZZLE_LEVELS[G.level];
 
 // ================= Build the picture =================
@@ -43,7 +45,7 @@ let clock = 0, later: { at: number; fn: () => void }[] = [], gen = 0, waited = f
 let phase: "off" | "wait" | "play" | "done" = "off", shownAt = 0, doneAt = -1, outAt = -1;
 let idle = 0, nextHint = HINT, hint: Item | null = null, hintAt = -1;
 let kb = false, picking = false, selI: Item | null = null, selT: Slot | null = null;
-const used = new Map<string, number>();
+const used = new Map<string, number>(), played = new Set<string>();   // played: in this game, never again while others are left
 let lastScene = "";
 const after = (sec: number, fn: () => void) => later.push({ at: clock + sec, fn });   // game time, so it waits while paused
 
@@ -68,31 +70,31 @@ export function initPuzzle() {
   document.querySelectorAll('[data-ico="puzzle"]').forEach(e => { e.innerHTML = PUZZLE_ICO; });
 }
 
-// Used least first, never the one just built
+// Not yet in this game, then used least, never the one just built
 function pickScene(): Scene {
-  const L = puzzleLV(), pool = SCENES.filter(s => s.cut === `${L.cols}x${L.rows}` && s.id !== lastScene);
+  const L = puzzleLV(), all = SCENES.filter(s => s.cut === `${L.cols}x${L.rows}` && s.id !== lastScene), fresh = all.filter(s => !played.has(s.id)), pool = fresh.length ? fresh : all;
   const s = pool.map(s => ({ s, due: (used.get(s.id) ?? 0) + Math.random() * .9 })).sort((a, b) => a.due - b.due)[0].s;
-  used.set(s.id, (used.get(s.id) ?? 0) + 1); lastScene = s.id;
+  used.set(s.id, (used.get(s.id) ?? 0) + 1); played.add(s.id); lastScene = s.id;
   return s;
 }
 
 const frameW = (B: number) => clamp(B * .028, 6, 16);
-// The tray in one line unless that makes the pieces much smaller, and the board in the rest, as big as the level asks
+// The tray in as few lines as keep the pieces about as big (a side tray takes up to three), and the board in the rest
 function layout() {
   if (!cut || !items.length) return;
   const L = puzzleLV(), n = items.length, side = traySide(), B0 = G.MIN * L.board, Z0 = G.MIN * L.tray, F = frameW(B0), fits: Fit[] = [];
   const boardIn = (t: Tray) => Math.min(B0, t.room.w - 2 * F, (t.room.h - 2 * F) * SW / SH);
-  for (const lines of n > 2 ? [1, 2] : [1]) {
+  for (const lines of n > 4 && side ? [1, 2, 3] : n > 2 ? [1, 2] : [1]) {
     for (let Z = Z0; Z >= Z0 * .4; Z *= .96) {
       const t = trayAt(n, Z * 1.24, lines, side), B = t ? boardIn(t) : 0;
-      if (t && B >= B0 * .8) { fits.push({ Z, t, B, lines }); break; }
+      if (t && B >= B0 * BOARD_MIN) { fits.push({ Z, t, B, lines }); break; }
     }
   }
   if (!fits.length) {   // a cramped screen: the smallest tray, and the board in what is left
     const lines = n > 2 ? 2 : 1;
     for (let Z = Z0; Z >= Z0 * .25 && !fits.length; Z *= .94) { const t = trayAt(n, Z * 1.24, lines, side); if (t && boardIn(t) > 0) fits.push({ Z, t, B: boardIn(t), lines }); }
   }
-  const top = Math.max(...fits.map(f => f.Z)), fit = fits.find(f => f.Z >= top * .85);
+  const top = Math.max(...fits.map(f => f.Z)), fit = fits.find(f => f.Z >= top * .92);
   if (!fit) return;
   const d = stage.dpr, BW = Math.round(fit.B * d), BH = Math.round(BW * SH / SW);
   geo = cut.outs.map((_, k) => { const g = pieceGeo(cut!, k, BW, BH); return { w: (g.X1 - g.X0) / d, h: (g.Y1 - g.Y0) / d, ax: (g.X0 + g.X1) / 2 / d, ay: (g.Y0 + g.Y1) / 2 / d }; });
@@ -155,7 +157,7 @@ export function puzzleStart() {
   frameEl = document.createElement("div"); frameEl.className = "puzframe";
   trayEl = makeTray();
   flora.append(groundEl, frameEl, trayEl);
-  clock = 0; later = [];
+  clock = 0; later = []; played.clear();
   board.on();
   newRound(.5);
 }
