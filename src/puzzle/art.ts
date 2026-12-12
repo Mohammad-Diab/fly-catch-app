@@ -1,23 +1,24 @@
 import { ANT_SVG, FOODS, HILL_SVG } from "../ants/art";
 import { BF_COLORS, butterflySVG, defsFor, gardenFlowerSVG } from "../butterflies/art";
 import { LADYBUG_SVG, MUSHROOM_COLORS, mushroomSVG } from "../find/art";
-import { f1, rng, tuft } from "../find/draw";
+import { Pic, f1, rng } from "../find/draw";
 import { PETALS, flowerSVG } from "../flies/art";
 import { wingsAt } from "../flies/look";
 
-// "Build the picture": small garden scenes from the game's own art. Each is composed for one way of cutting it, with one
-// thing of its own in every piece, so no two pieces look alike. Scene units: SW × SH, the board's shape
+// "Build the picture": painted garden scenes (src/puzzle/scenes.ts) from the parts the Search pictures are built of and
+// the game's own bugs, flowers and food. Any scene can be cut for any level, and it may come mirrored. Scene units: SW × SH
 
-export const SW = 300, SH = 200;
-export type Kind = "butterfly" | "bee" | "fly" | "ant" | "ladybug" | "mushroom" | "flower" | "daisy" | "food" | "hill" | "sun" | "cloud" | "leaf" | "stone";
+export const SW = 900, SH = 600, ROUND = 28;
+export type Kind = "butterfly" | "bee" | "fly" | "ant" | "ladybug" | "mushroom" | "flower" | "daisy" | "food" | "hill" | "sun" | "cloud";
 // x, y: the centre; s: the picture's longer side; look: its colour or which food
 export interface Prop { k: Kind; x: number; y: number; s: number; look?: number; flip?: boolean; rot?: number }
-// cut: columns × rows it is made for; ground: where the grass starts
-export interface Scene { id: string; cut: string; ground: number; props: Prop[] }
+// horizon: where the far hills meet the sky (a share of SH); paint: the land, from the Search parts
+export interface Scene { id: string; horizon: number; paint(p: Pic): void; props: Prop[] }
 
 // How each thing comes alive when the picture is whole
 export type Life = "flap" | "buzz" | "walk" | "wiggle" | "bounce" | "sway";
 export const LIFE: Partial<Record<Kind, Life>> = { butterfly: "flap", bee: "buzz", fly: "buzz", ant: "walk", ladybug: "wiggle", mushroom: "bounce", flower: "sway", daisy: "sway" };
+const SKY: Partial<Record<Kind, true>> = { sun: true, cloud: true };   // behind the trees and hills
 
 const SUN_SVG = `<svg viewBox="0 0 100 100"><g stroke="#FFB21E" stroke-width="7" stroke-linecap="round">${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(a => `<path d="M50 9V19" transform="rotate(${a} 50 50)"/>`).join("")}</g>
 <circle cx="50" cy="50" r="27" fill="#FFD54A" stroke="#F2A516" stroke-width="3"/><circle cx="41" cy="45" r="3.4" fill="#5A3A14"/><circle cx="59" cy="45" r="3.4" fill="#5A3A14"/>
@@ -25,18 +26,15 @@ const SUN_SVG = `<svg viewBox="0 0 100 100"><g stroke="#FFB21E" stroke-width="7"
 <path d="M33 38Q38 30 46 28" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".5"/></svg>`;
 const CLOUD_SVG = `<svg viewBox="0 0 120 70"><path d="M22 60Q4 60 6 45Q8 32 24 33Q26 14 46 13Q62 4 76 18Q96 12 102 32Q118 34 115 48Q113 60 98 60Z" fill="#fff" stroke="#A9C8E2" stroke-width="3" stroke-linejoin="round"/>
 <path d="M30 30Q34 22 44 21M70 22Q78 19 86 26" stroke="#E2F0FB" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`;
-const LEAF_SVG = `<svg viewBox="0 0 100 70"><path d="M6 40Q30 2 78 10Q96 14 94 32Q86 62 46 64Q20 64 6 40Z" fill="#5DBB69" stroke="#2F7A3E" stroke-width="3" stroke-linejoin="round"/>
-<path d="M10 40Q48 34 88 20M40 37L52 22M60 31L74 16M38 38L50 52M60 31L72 46" stroke="#2F7A3E" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/></svg>`;
-const STONE_SVG = `<svg viewBox="0 0 100 60"><path d="M6 46Q2 20 30 10Q58 2 82 14Q98 24 94 44Q90 56 50 56Q10 56 6 46Z" fill="#B3ADA3" stroke="#7E786F" stroke-width="3.5"/>
-<path d="M24 24Q38 13 56 14" stroke="#fff" stroke-opacity=".4" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
 
 const FLAP = [1, .73, .47, .2], BUZZ: (number | null)[] = [null, 0, .5, 1];
 const antLegs = (a: number) => ANT_SVG.replace(/class="t([ab])" style="transform-origin:([\d.]+)px ([\d.]+)px"/g, (_, w: string, x: string, y: string) => `transform="rotate(${w === "a" ? a : -a} ${x} ${y})"`);
+const noSticker = (svg: string) => svg.replace(/<path d="[^"]*" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"\/>/g, "");
 // A thing's picture; frame 0 is how it sits in the still picture, the others its movement
 export function artOf(p: Prop, frame = 0): string {
   const look = p.look ?? 0;
   switch (p.k) {
-    case "butterfly": return butterflySVG(BF_COLORS[look], false, FLAP[frame]);
+    case "butterfly": return noSticker(butterflySVG(BF_COLORS[look], false, FLAP[frame]));
     case "bee": case "fly": return wingsAt(p.k, BUZZ[frame]);
     case "ant": return frame ? antLegs(frame === 1 ? 12 : -12) : ANT_SVG;
     case "ladybug": return LADYBUG_SVG;
@@ -47,8 +45,6 @@ export function artOf(p: Prop, frame = 0): string {
     case "hill": return HILL_SVG;
     case "sun": return SUN_SVG;
     case "cloud": return CLOUD_SVG;
-    case "leaf": return LEAF_SVG;
-    case "stone": return STONE_SVG;
   }
 }
 export const frameCount = (p: Prop) => p.k === "butterfly" ? FLAP.length : p.k === "bee" || p.k === "fly" ? BUZZ.length : p.k === "ant" ? 3 : 1;
@@ -59,8 +55,8 @@ export function boxOf(p: Prop) {
   const [vw, vh] = viewBox(artOf(p)), a = vw / vh, w = a >= 1 ? p.s : p.s * a, h = a >= 1 ? p.s / a : p.s;
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
 }
-// A soft shadow where it stands on the grass: how far down its box, and how wide
-const FOOT: Partial<Record<Kind, [number, number]>> = { mushroom: [.42, .6], ant: [.4, .72], food: [.36, .72], hill: [.28, .9], stone: [.4, .9], flower: [.48, .3], daisy: [.48, .3] };
+// A soft shadow where it stands on the ground: how far down its box, and how wide
+const FOOT: Partial<Record<Kind, [number, number]>> = { mushroom: [.42, .6], ant: [.4, .72], food: [.36, .72], hill: [.28, .9], flower: [.48, .3], daisy: [.48, .3], ladybug: [.4, .6] };
 export function fragOf(p: Prop, frame = 0) {
   const b = boxOf(p), foot = FOOT[p.k];
   let s = foot ? `<ellipse cx="${f1(p.x)}" cy="${f1(b.y + b.h * (.5 + foot[0]))}" rx="${f1(b.w * foot[1] / 2)}" ry="${f1(b.w * foot[1] * .09)}" fill="#1E5A2A" opacity=".22"/>` : "";
@@ -69,18 +65,23 @@ export function fragOf(p: Prop, frame = 0) {
   if (p.rot) s = `<g transform="rotate(${p.rot} ${f1(p.x)} ${f1(p.y)})">${s}</g>`;
   return s;
 }
-const DEFS = `<defs>${defsFor(BF_COLORS)}<linearGradient id="pz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset="1" stop-color="#E2F5FF"/></linearGradient></defs>`;
+const DEFS = `<defs>${defsFor(BF_COLORS)}<linearGradient id="pz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset=".7" stop-color="#D6F0FF"/></linearGradient>` +
+  `<clipPath id="pz-round"><rect width="${SW}" height="${SH}" rx="${ROUND}"/></clipPath></defs>`;
 
-// The whole picture; actors false leaves out the things that come alive, drawn on their own over it
-export function sceneSVG(sc: Scene, actors = true) {
-  const g = sc.ground, r = rng(sc.id.length * 977 + sc.id.charCodeAt(2) * 31);
-  let s = `<svg viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none">${DEFS}<rect width="${SW}" height="${SH}" fill="url(#pz-sky)"/>
-<path d="M0 ${g - 12}Q60 ${g - 34} 130 ${g - 16}T300 ${g - 14}V${SH}H0Z" fill="#A6DA8E"/>
-<path d="M0 ${g + 4}Q150 ${g - 14} 300 ${g + 4}V${SH}H0Z" fill="#6CC26A" stroke="#2F7A3E" stroke-width="1.6"/>`;
-  for (let i = 0; i < 3; i++) s += `<ellipse cx="${f1(30 + r() * 240)}" cy="${f1(g + 22 + r() * (SH - g - 36))}" rx="${f1(26 + r() * 20)}" ry="5" fill="#62B861"/>`;
-  for (let i = 0; i < 9; i++) s += tuft(6 + (i + r() * .8) * 32, g + 14 + r() * (SH - g - 20), 9 + r() * 5);
-  for (const p of sc.props) if (actors || !LIFE[p.k]) s += fragOf(p);
-  return s + "</svg>";
+// Its things where they are in the picture shown, mirrored or not
+export const propsOf = (sc: Scene, mirror: boolean) => mirror ? sc.props.map(p => ({ ...p, x: SW - p.x, flip: !p.flip, rot: p.rot && -p.rot })) : sc.props;
+const seedOf = (id: string) => [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
+// The sky with far hills, the land, the things in it; actors false leaves out the things that come alive, drawn on their own
+export function sceneSVG(sc: Scene, mirror: boolean, actors = true) {
+  const p = new Pic(SW, SH, seedOf(sc.id), 0, false), r = rng(seedOf(sc.id) + 1), g = sc.horizon * SH, props = propsOf(sc, mirror);
+  const turn = (s: string) => mirror ? `<g transform="matrix(-1 0 0 1 ${SW} 0)">${s}</g>` : s, a = 20 + r() * 30, b = 20 + r() * 30;
+  sc.paint(p);
+  const back = `<rect width="${SW}" height="${SH}" fill="url(#pz-sky)"/><path d="M0 ${f1(g - a)}Q${f1(SW * (.2 + r() * .15))} ${f1(g - a - 50)} ${f1(SW * .5)} ${f1(g - 18)}T${SW} ${f1(g - b)}V${SH}H0Z" fill="#A6DA8E" stroke="#8CC777" stroke-width="3"/>`;
+  let s = turn(back);
+  for (const q of props) if (SKY[q.k]) s += fragOf(q);
+  s += turn(p.back + p.front);
+  for (const q of props) if (!SKY[q.k] && (actors || !LIFE[q.k])) s += fragOf(q);
+  return `<svg viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none">${DEFS}<g clip-path="url(#pz-round)">${s}</g></svg>`;
 }
 // One thing alone, in its box with room round it for wings and steps, in scene units
 export const ROOM = .3;
@@ -93,45 +94,12 @@ export function actorSVG(p: Prop, frame: number) {
   return `<svg viewBox="${f1(b.x)} ${f1(b.y)} ${f1(b.w)} ${f1(b.h)}">${DEFS}${fragOf(p, frame)}</svg>`;
 }
 
-const P = (k: Kind, x: number, y: number, s: number, more: Partial<Prop> = {}): Prop => ({ k, x, y, s, ...more });
-export const SCENES: Scene[] = [
-  // Two halves, side by side
-  { id: "h-ant", cut: "2x1", ground: 128, props: [P("sun", 40, 40, 58), P("cloud", 226, 46, 80), P("food", 228, 142, 84, { look: 2 }), P("ant", 76, 146, 118)] },
-  { id: "h-bf", cut: "2x1", ground: 128, props: [P("stone", 236, 170, 40), P("flower", 74, 118, 140), P("butterfly", 226, 76, 100, { look: 1 })] },
-  { id: "h-bee", cut: "2x1", ground: 128, props: [P("stone", 64, 172, 38), P("daisy", 226, 118, 140, { look: 1 }), P("bee", 76, 72, 96)] },
-  { id: "h-mush", cut: "2x1", ground: 128, props: [P("cloud", 54, 40, 66), P("leaf", 226, 148, 118), P("mushroom", 76, 132, 108), P("ladybug", 222, 136, 70, { rot: 20 })] },
-  { id: "h-fly", cut: "2x1", ground: 128, props: [P("stone", 70, 170, 40), P("flower", 226, 118, 140, { look: 3 }), P("fly", 76, 74, 92)] },
-  // Three strips
-  { id: "s-garden", cut: "3x1", ground: 128, props: [P("sun", 250, 38, 52), P("flower", 50, 122, 112, { look: 2 }), P("mushroom", 250, 146, 80, { look: 1 }), P("butterfly", 150, 72, 84)] },
-  { id: "s-ants", cut: "3x1", ground: 128, props: [P("sun", 46, 40, 52), P("cloud", 250, 46, 72), P("hill", 50, 156, 96), P("food", 250, 152, 70, { look: 3 }), P("ant", 150, 156, 92)] },
-  { id: "s-fly", cut: "3x1", ground: 128, props: [P("stone", 50, 168, 40), P("daisy", 150, 124, 116), P("fly", 50, 76, 74), P("bee", 250, 74, 74)] },
-  { id: "s-bugs", cut: "3x1", ground: 128, props: [P("cloud", 150, 46, 72), P("leaf", 50, 150, 90), P("mushroom", 150, 146, 82, { look: 2 }), P("ladybug", 50, 142, 56, { rot: -15 }), P("butterfly", 250, 76, 80, { look: 2 })] },
-  { id: "s-sweet", cut: "3x1", ground: 128, props: [P("sun", 50, 40, 52), P("mushroom", 50, 146, 80, { look: 3 }), P("daisy", 250, 124, 116, { look: 2 }), P("bee", 150, 72, 76)] },
-  // Four quarters
-  { id: "q-sun", cut: "2x2", ground: 108, props: [P("sun", 75, 50, 72), P("mushroom", 75, 152, 80), P("butterfly", 225, 50, 82, { look: 3 }), P("ant", 225, 156, 104, { flip: true })] },
-  { id: "q-bee", cut: "2x2", ground: 108, props: [P("cloud", 225, 50, 100), P("leaf", 225, 156, 100), P("daisy", 75, 150, 88, { look: 3 }), P("bee", 75, 50, 78), P("ladybug", 222, 148, 60, { rot: 15 })] },
-  { id: "q-ant", cut: "2x2", ground: 108, props: [P("food", 225, 152, 72, { look: 1 }), P("butterfly", 75, 50, 82, { look: 1 }), P("fly", 225, 50, 72), P("ant", 75, 156, 104)] },
-  { id: "q-mush", cut: "2x2", ground: 108, props: [P("sun", 75, 50, 70), P("flower", 75, 150, 92), P("mushroom", 225, 152, 78, { look: 4 }), P("bee", 225, 52, 76)] },
-  { id: "q-hill", cut: "2x2", ground: 108, props: [P("cloud", 75, 48, 96), P("hill", 75, 158, 110), P("mushroom", 225, 152, 78, { look: 2 }), P("butterfly", 225, 50, 82)] },
-  // Six: three across, two down
-  { id: "x-red", cut: "3x2", ground: 106, props: [P("sun", 50, 48, 64), P("mushroom", 50, 152, 74), P("daisy", 150, 150, 90, { look: 1 }), P("butterfly", 150, 50, 74), P("bee", 250, 50, 70), P("ant", 250, 156, 90, { flip: true })] },
-  { id: "x-blue", cut: "3x2", ground: 106, props: [P("cloud", 50, 48, 84), P("leaf", 50, 156, 88), P("flower", 150, 150, 90, { look: 2 }), P("food", 250, 152, 64, { look: 2 }), P("fly", 150, 50, 66), P("butterfly", 250, 50, 74, { look: 1 }), P("ladybug", 48, 148, 54, { rot: -12 })] },
-  { id: "x-bread", cut: "3x2", ground: 106, props: [P("sun", 150, 48, 64), P("food", 150, 152, 66, { look: 1 }), P("mushroom", 250, 152, 74, { look: 1 }), P("bee", 50, 50, 70), P("butterfly", 250, 50, 74, { look: 3 }), P("ant", 50, 156, 90)] },
-  { id: "x-hill", cut: "3x2", ground: 106, props: [P("cloud", 150, 48, 84), P("hill", 150, 158, 94), P("leaf", 250, 156, 88), P("daisy", 50, 150, 90), P("butterfly", 50, 50, 74, { look: 2 }), P("fly", 250, 50, 66), P("ladybug", 250, 148, 54, { rot: 12 })] },
-  { id: "x-cookie", cut: "3x2", ground: 106, props: [P("sun", 150, 48, 64), P("food", 50, 152, 62, { look: 4 }), P("flower", 250, 150, 90, { look: 1 }), P("fly", 50, 50, 66), P("butterfly", 250, 50, 74), P("ant", 150, 156, 90, { flip: true })] },
-  { id: "x-pink", cut: "3x2", ground: 106, props: [P("cloud", 50, 48, 84), P("food", 150, 152, 62), P("mushroom", 50, 152, 74, { look: 3 }), P("daisy", 250, 150, 90, { look: 2 }), P("bee", 150, 50, 70), P("butterfly", 250, 50, 74, { look: 2 })] },
-  { id: "x-melon", cut: "3x2", ground: 106, props: [P("sun", 150, 48, 64), P("food", 50, 152, 66, { look: 3 }), P("mushroom", 250, 152, 74, { look: 2 }), P("butterfly", 50, 50, 74, { look: 1 }), P("bee", 250, 50, 70), P("ant", 150, 156, 90, { flip: true })] },
-  { id: "x-leaf", cut: "3x2", ground: 106, props: [P("sun", 50, 48, 64), P("cloud", 250, 48, 84), P("leaf", 250, 156, 88), P("mushroom", 50, 152, 74, { look: 4 }), P("flower", 150, 150, 90), P("fly", 150, 50, 66), P("ladybug", 250, 148, 54, { rot: 10 })] },
-  { id: "x-stone", cut: "3x2", ground: 106, props: [P("cloud", 150, 48, 84), P("hill", 50, 158, 94), P("daisy", 150, 150, 90, { look: 3 }), P("butterfly", 50, 50, 74, { look: 3 }), P("bee", 250, 50, 70), P("ant", 250, 156, 90, { flip: true })] },
-];
-
 // ---- Cutting ----
 // One side of a piece, from (ax, ay) to (bx, by) in its own units: straight, or with a knob out of the piece (out 1) or
 // into it (out -1). S: the knob's size, the same on every side. Pieces go round clockwise, so out is to the left of the way
 const KNOB = [[.30, 0, .45, 0, .43, .06], [.40, .14, .32, .27, .50, .27], [.68, .27, .60, .14, .57, .06], [.55, 0, .70, 0, 1, 0]];
-export const KNOB_OUT = .28;
+export const KNOB_OUT = .28, KNOB_K = .85;   // KNOB_K: the knob's size in a puzzle, a share of the piece's shorter side
 function side(ax: number, ay: number, bx: number, by: number, out: number, S: number, sx: number, sy: number) {
-  if (!out) return `L${f1(bx * sx)} ${f1(by * sy)}`;
   const L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L, nx = dy, ny = -dx;
   const at = (u: number, v: number) => {
     const along = u === 0 ? 0 : u === 1 ? L : (u - .5) * S + L / 2;
@@ -139,11 +107,19 @@ function side(ax: number, ay: number, bx: number, by: number, out: number, S: nu
   };
   return KNOB.map(([u1, v1, u2, v2, u3, v3]) => `C${at(u1, v1)} ${at(u2, v2)} ${at(u3, v3)}`).join("");
 }
-// outs: top, right, bottom, left. sx, sy: scale to pixels
-export function piecePath(x0: number, y0: number, w: number, h: number, outs: number[], S: number, sx = 1, sy = 1) {
-  const x1 = x0 + w, y1 = y0 + h;
-  return `M${f1(x0 * sx)} ${f1(y0 * sy)}` + side(x0, y0, x1, y0, outs[0], S, sx, sy) + side(x1, y0, x1, y1, outs[1], S, sx, sy) +
-    side(x1, y1, x0, y1, outs[2], S, sx, sy) + side(x0, y1, x0, y0, outs[3], S, sx, sy) + "Z";
+// outs: top, right, bottom, left. sx, sy: scale to pixels. round: the corners' radii (top left, top right, bottom right,
+// bottom left), only where two straight sides meet
+export function piecePath(x0: number, y0: number, w: number, h: number, outs: number[], S: number, sx = 1, sy = 1, round = [0, 0, 0, 0]) {
+  const c = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]];
+  const pt = (x: number, y: number) => `${f1(x * sx)} ${f1(y * sy)}`;
+  const near = (i: number, j: number, r: number) => { const [ax, ay] = c[i], [bx, by] = c[j], L = Math.hypot(bx - ax, by - ay); return pt(ax + (bx - ax) * r / L, ay + (by - ay) * r / L); };
+  let d = "M" + near(0, 1, round[0]);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, r = round[j];
+    d += outs[i] ? side(c[i][0], c[i][1], c[j][0], c[j][1], outs[i], S, sx, sy) : "L" + near(j, i, r);
+    if (r) d += `A${f1(r * sx)} ${f1(r * sy)} 0 0 1 ${near(j, (j + 1) % 4, r)}`;
+  }
+  return d + "Z";
 }
 
 // ---- The menu tile, the door's peek and the level banner ----

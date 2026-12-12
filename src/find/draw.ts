@@ -22,8 +22,8 @@ const BARK = ["#8A5A3B", "#5C3A22"], WOOD = ["#D9985A", "#9C6331"], WOOD_LIGHT =
 export class Pic {
   back = ""; front = ""; spots: Spot[] = []; decos: { x: number; y: number; r: number }[] = [];
   readonly k: number; readonly flip: boolean; readonly dir: number; readonly rand: () => number;
-  constructor(readonly W: number, readonly H: number, seed: number, readonly top: number) {
-    this.k = Math.min(W, H); this.rand = rng(seed); this.flip = this.rand() < .5; this.dir = this.flip ? -1 : 1;
+  constructor(readonly W: number, readonly H: number, seed: number, readonly top: number, flip?: boolean) {
+    this.k = Math.min(W, H); this.rand = rng(seed); this.flip = flip ?? this.rand() < .5; this.dir = this.flip ? -1 : 1;
   }
   X(u: number) { return (this.flip ? 1 - u : u) * this.W; }
   Y(v: number) { return v * this.H; }

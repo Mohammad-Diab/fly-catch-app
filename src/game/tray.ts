@@ -41,10 +41,12 @@ export function makeTray() {
   el.className = "dragtray";
   return el;
 }
-export function placeTray(el: HTMLElement, t: Tray) {
+// cells false: no cream cells, the pictures sit on the wood
+export function placeTray(el: HTMLElement, t: Tray, cells = true) {
   const { x, y, w, h } = t.tray, s = el.style;
   s.left = x + "px"; s.top = y + "px"; s.width = w + "px"; s.height = h + "px"; s.borderRadius = t.C * .3 + "px";
-  if (el.children.length !== t.cells.length) el.innerHTML = "<i></i>".repeat(t.cells.length);
+  const n = cells ? t.cells.length : 0;
+  if (el.children.length !== n) el.innerHTML = "<i></i>".repeat(n);
   [...el.children].forEach((c, k) => {
     const e = (c as HTMLElement).style, p = t.cells[k];
     e.left = p.x - x - t.C / 2 + "px"; e.top = p.y - y - t.C / 2 + "px"; e.width = e.height = t.C + "px";

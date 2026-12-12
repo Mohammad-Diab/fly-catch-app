@@ -4,28 +4,28 @@ import { finish } from "../game/flow";
 import { burst, levelUp, renderStars } from "../game/hud";
 import { sfx } from "../game/sound";
 import { G } from "../game/state";
-import { type Tray, makeTray, placeTray, readingFirst, toward, trayAt, trayBox, traySide } from "../game/tray";
+import { type Box, makeTray, placeTray, readingFirst, rtl, toward, trayBox, traySide } from "../game/tray";
 import { clamp, shuffle } from "../game/utils";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
 import { drawRing } from "../shapes/draw";
-import { PUZZLE_ICO, SCENES, SH, SW, type Scene, actorBox, boxOf, pieceSVG } from "./art";
+import { PUZZLE_ICO, ROUND, SH, SW, type Scene, actorBox, boxOf, pieceSVG } from "./art";
 import { drawBox, drawPiece } from "./draw";
 import { type Board, type Cut, cutFor, makeBoard, pieceGeo } from "./look";
+import { SCENES } from "./scenes";
 
 // Each level is three rounds, one picture each; its star comes once every piece is in its place.
-// cols × rows: how the picture is cut; tabs: real jigsaw knobs. board: the board's width, a share of the play area's short
-// side (down to BOARD_MIN of that when the tray needs the room); tray: the pieces' size in the tray, the same way (never
-// more than their size on the board)
-export interface PuzzleLevel { goal: number; cols: number; rows: number; tabs: boolean; board: number; tray: number }
+// cols × rows: how the picture is cut, every piece with jigsaw knobs; guide: how strongly the picture shows on the board
+// under the pieces (0 only the lines of the cut). Any picture can be cut any way; the pieces in the tray are one size in
+// every level, the size that fits the level with the most pieces
+export interface PuzzleLevel { goal: number; cols: number; rows: number; guide: number }
 export const PUZZLE_LEVELS: PuzzleLevel[] = [
-  { goal: 3, cols: 2, rows: 1, tabs: false, board: .9, tray: .44 },
-  { goal: 3, cols: 3, rows: 1, tabs: false, board: .9, tray: .42 },
-  { goal: 3, cols: 2, rows: 2, tabs: false, board: .9, tray: .32 },
-  { goal: 3, cols: 3, rows: 2, tabs: false, board: .9, tray: .28 },
-  { goal: 3, cols: 3, rows: 2, tabs: true, board: .9, tray: .33 },
+  { goal: 3, cols: 2, rows: 1, guide: .32 },
+  { goal: 3, cols: 3, rows: 1, guide: .32 },
+  { goal: 3, cols: 2, rows: 2, guide: .32 },
+  { goal: 3, cols: 3, rows: 2, guide: .32 },
+  { goal: 3, cols: 3, rows: 2, guide: .1 },
 ];
-const BOARD_MIN = .78;
 export const puzzleLV = () => PUZZLE_LEVELS[G.level];
 
 // ================= Build the picture =================
@@ -33,12 +33,12 @@ export const puzzleLV = () => PUZZLE_LEVELS[G.level];
 // (the drag system in src/game/drag.ts). A Play mode: a wrong place just sends the piece home, never a mistake.
 // Pieces wait smaller in the tray and grow to their size when lifted
 const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, LINES = .45, ALIVE = 1.5;
-interface Item extends DragItem { k: number; born: number }
+interface Item extends DragItem { k: number; born: number; jx: number; jy: number }   // jx, jy: its own small nudge in the tray
 interface Slot extends DragTarget { k: number }
-interface Geo { w: number; h: number; ax: number; ay: number }   // a piece's size and its centre on the board
-interface Fit { Z: number; t: Tray; B: number; lines: number }
+// A piece on the board: its size with the knobs, where its middle (without them) is, and how far its picture's centre is from that
+interface Geo { w: number; h: number; cx: number; cy: number; ox: number; oy: number }
 
-let scene: Scene | null = null, cut: Cut | null = null, items: Item[] = [], slots: Slot[] = [], geo: Geo[] = [];
+let scene: Scene | null = null, mirror = false, trayC = 0, cut: Cut | null = null, items: Item[] = [], slots: Slot[] = [], geo: Geo[] = [];
 let rect = { x: 0, y: 0, w: 0, h: 0 }, ts = 1, pics: Board | null = null, want = "";
 let trayEl: HTMLDivElement | null = null, groundEl: HTMLDivElement | null = null, frameEl: HTMLDivElement | null = null;
 let clock = 0, later: { at: number; fn: () => void }[] = [], gen = 0, waited = false;
@@ -72,46 +72,63 @@ export function initPuzzle() {
 
 // Not yet in this game, then used least, never the one just built
 function pickScene(): Scene {
-  const L = puzzleLV(), all = SCENES.filter(s => s.cut === `${L.cols}x${L.rows}` && s.id !== lastScene), fresh = all.filter(s => !played.has(s.id)), pool = fresh.length ? fresh : all;
+  const all = SCENES.filter(s => s.id !== lastScene), fresh = all.filter(s => !played.has(s.id)), pool = fresh.length ? fresh : all;
   const s = pool.map(s => ({ s, due: (used.get(s.id) ?? 0) + Math.random() * .9 })).sort((a, b) => a.due - b.due)[0].s;
   used.set(s.id, (used.get(s.id) ?? 0) + 1); played.add(s.id); lastScene = s.id;
   return s;
 }
 
 const frameW = (B: number) => clamp(B * .028, 6, 16);
-// The tray in as few lines as keep the pieces about as big (a side tray takes up to three), and the board in the rest
+// The tray: a strip along the side where reading starts on a wide screen, along the bottom on an upright one, TRAY_K
+// times as thick as a piece. The pieces lie loosely along it, every other one to the other side; when many, they overlap
+// a little, each a share PITCH of a piece further on than the one before and under it, so each shows most of itself and
+// the last lies on top. Z: a piece's size, the same in every level, the biggest that lets the level with the most pieces
+// still leave the board room (it may shrink to BOARD_MIN of the play area's short side)
+const TRAY_K = 1.6, PITCH = .55, PAD = .08, TRAY_MAX = .4, BOARD_MIN = .78, BOARD_MAX = 1.3;
+interface Strip { tray: Box; room: Box; p: number }
+const boardIn = (room: Box, B0: number, F: number) => Math.min(B0, room.w - 2 * F, (room.h - 2 * F) * SW / SH);
+const margin = () => clamp(G.MIN * .03, 8, 18);
+function strip(n: number, Z: number, side: boolean): Strip {
+  const M = margin(), top = G.TOP_PAD + 4, T = Z * TRAY_K, L = side ? G.H - top - M : G.W - 2 * M;
+  const p = n > 1 ? Math.min(Z * 1.06, (L - Z * (1 + 2 * PAD)) / (n - 1)) : 0, len = Z * (1 + 2 * PAD) + (n - 1) * p;
+  if (!side) return { tray: { x: (G.W - len) / 2, y: G.H - M - T, w: len, h: T }, room: { x: M, y: top, w: G.W - 2 * M, h: G.H - M - T - M - top }, p };
+  const x = rtl() ? G.W - M - T : M;
+  return { tray: { x, y: top + (L - len) / 2, w: T, h: len }, room: { x: rtl() ? M : x + T + M, y: top, w: G.W - T - 3 * M, h: L }, p };
+}
+function traySize(side: boolean) {
+  const N = Math.max(...PUZZLE_LEVELS.map(l => l.cols * l.rows)), F = frameW(G.MIN), M = margin();
+  const L = side ? G.H - G.TOP_PAD - 4 - M : G.W - 2 * M;
+  let Z = Math.min(G.MIN * TRAY_MAX, L / (1 + 2 * PAD + (N - 1) * PITCH));
+  while (Z > 24 && boardIn(strip(N, Z, side).room, G.MIN, F) < G.MIN * BOARD_MIN) Z *= .96;
+  return Z;
+}
 function layout() {
   if (!cut || !items.length) return;
-  const L = puzzleLV(), n = items.length, side = traySide(), B0 = G.MIN * L.board, Z0 = G.MIN * L.tray, F = frameW(B0), fits: Fit[] = [];
-  const boardIn = (t: Tray) => Math.min(B0, t.room.w - 2 * F, (t.room.h - 2 * F) * SW / SH);
-  for (const lines of n > 4 && side ? [1, 2, 3] : n > 2 ? [1, 2] : [1]) {
-    for (let Z = Z0; Z >= Z0 * .4; Z *= .96) {
-      const t = trayAt(n, Z * 1.24, lines, side), B = t ? boardIn(t) : 0;
-      if (t && B >= B0 * BOARD_MIN) { fits.push({ Z, t, B, lines }); break; }
-    }
-  }
-  if (!fits.length) {   // a cramped screen: the smallest tray, and the board in what is left
-    const lines = n > 2 ? 2 : 1;
-    for (let Z = Z0; Z >= Z0 * .25 && !fits.length; Z *= .94) { const t = trayAt(n, Z * 1.24, lines, side); if (t && boardIn(t) > 0) fits.push({ Z, t, B: boardIn(t), lines }); }
-  }
-  const top = Math.max(...fits.map(f => f.Z)), fit = fits.find(f => f.Z >= top * .92);
-  if (!fit) return;
-  const d = stage.dpr, BW = Math.round(fit.B * d), BH = Math.round(BW * SH / SW);
-  geo = cut.outs.map((_, k) => { const g = pieceGeo(cut!, k, BW, BH); return { w: (g.X1 - g.X0) / d, h: (g.Y1 - g.Y0) / d, ax: (g.X0 + g.X1) / 2 / d, ay: (g.Y0 + g.Y1) / 2 / d }; });
+  const n = items.length, side = traySide(), Z = traySize(side), t = strip(n, Z, side), F = frameW(G.MIN);
+  const d = stage.dpr, BW = Math.max(8, Math.round(boardIn(t.room, G.MIN * BOARD_MAX, F) * d)), BH = Math.round(BW * SH / SW);
+  geo = cut.outs.map((_, k) => {
+    const g = pieceGeo(cut!, k, BW, BH), w = (g.X1 - g.X0) / d, h = (g.Y1 - g.Y0) / d, cx = g.CX / d, cy = g.CY / d;
+    return { w, h, cx, cy, ox: (g.X0 + g.X1) / 2 / d - cx, oy: (g.Y0 + g.Y1) / 2 / d - cy };
+  });
   const pm = Math.max(...geo.map(g => Math.max(g.w, g.h)));
-  let { Z, t } = fit;
-  if (Z > pm) { Z = pm; t = trayAt(n, Z * 1.24, fit.lines, side) ?? t; }
-  ts = Z / pm;
+  ts = Math.min(1, Z / pm); trayC = Z;
   const w = BW / d, h = BH / d;
   rect = { x: Math.round((t.room.x + (t.room.w - w) / 2) * d) / d, y: Math.round((t.room.y + (t.room.h - h) / 2) * d) / d, w, h };
-  items.forEach((i, k) => { Object.assign(i, t.cells[k]); const g = geo[i.k]; i.r = Math.max(g.w, g.h) * ts / 2; });
-  slots.forEach(s => { const g = geo[s.k]; s.x = rect.x + g.ax; s.y = rect.y + g.ay; s.r = Math.max(w / cut!.cols, h / cut!.rows) / 2; });
+  const { tray: b, p } = t, free = p - Z * .9;   // a little room to wander along when they don't overlap
+  items.forEach((i, k) => {
+    const g = geo[i.k], along = Z * (PAD + .5) + k * p + (free > 0 ? i.jy * Math.min(free, Z * .3) / 2 : 0);
+    const across = b[side ? "w" : "h"] / 2 + (n > 1 ? (k % 2 ? 1 : -1) * (.12 + .1 * (i.jx + 1) / 2) * Z : i.jx * .05 * Z);
+    const cx = side ? b.x + (rtl() ? b.w - across : across) : b.x + (rtl() ? b.w - along : along), cy = side ? b.y + along : b.y + across;
+    i.x = cx - g.ox * ts; i.y = cy - g.oy * ts; i.r = Math.max(g.w, g.h) * ts / 2;
+  });
+  slots.forEach(s => { const g = geo[s.k]; s.x = rect.x + g.cx; s.y = rect.y + g.cy; s.r = Math.max(w / cut!.cols, h / cut!.rows) / 2; });
   if (groundEl) groundEl.style.top = G.TOP_PAD * .55 + "px";
   if (frameEl) {
-    const f = frameW(w), s = frameEl.style;
-    s.left = rect.x - f + "px"; s.top = rect.y - f + "px"; s.width = w + "px"; s.height = h + "px"; s.borderWidth = f + "px"; s.borderRadius = f * 1.6 + "px";
+    const f = frameW(w), s = frameEl.style, r = ROUND * w / SW;
+    s.left = rect.x - f + "px"; s.top = rect.y - f + "px"; s.width = w + 2 * f + "px"; s.height = h + 2 * f + "px";
+    s.setProperty("--f", f + "px"); s.setProperty("--r", r + "px");
   }
-  if (trayEl) placeTray(trayEl, t);
+  if (trayEl) placeTray(trayEl, { tray: t.tray, cells: [], C: Z * .8, room: t.room }, false);
 }
 // The round's pictures at the board's size, made again after a resize; the old ones are drawn scaled meanwhile
 function makePics() {
@@ -119,15 +136,15 @@ function makePics() {
   const d = stage.dpr, BW = Math.round(rect.w * d), BH = Math.round(rect.h * d), w = `${BW}x${BH}@${d}`, g = gen;
   if (w === want || BW < 8) return;
   want = w;
-  makeBoard(scene, cut, BW, BH, d).then(b => { if (want === w && g === gen) pics = b; }, () => {});
+  makeBoard(scene, mirror, cut, BW, BH, d, puzzleLV().guide).then(b => { if (want === w && g === gen) pics = b; }, () => {});
 }
 
 function newRound(wait: number) {
   const g = ++gen, L = puzzleLV(), n = L.cols * L.rows;
   board.clear(); board.items.length = 0; board.targets.length = 0;
   phase = "wait"; waited = false; hint = null; doneAt = outAt = -1; selI = selT = null;
-  scene = pickScene(); cut = cutFor(L.cols, L.rows, L.tabs); pics = null; want = "";
-  items = shuffle(Array.from({ length: n }, (_, k): Item => ({ key: k, k, x: 0, y: 0, r: 0, born: 0 })));
+  scene = pickScene(); mirror = Math.random() < .5; cut = cutFor(L.cols, L.rows); pics = null; want = "";
+  items = shuffle(Array.from({ length: n }, (_, k): Item => ({ key: k, k, x: 0, y: 0, r: 0, born: 0, jx: Math.random() * 2 - 1, jy: Math.random() * 2 - 1 })));
   slots = Array.from({ length: n }, (_, k): Slot => ({ key: k, k, x: 0, y: 0, r: 0 }));
   layout(); makePics();
   after(wait, () => { if (g === gen) waited = true; });
@@ -164,7 +181,7 @@ export function puzzleStart() {
 export function puzzleClear() {
   trayEl?.remove(); groundEl?.remove(); frameEl?.remove(); trayEl = groundEl = frameEl = null;
   board.off(); board.clear(); board.items.length = 0; board.targets.length = 0;
-  gen++; phase = "off"; scene = cut = pics = null; want = ""; items = []; slots = []; geo = []; later = []; hint = null; kb = false; selI = selT = null;
+  gen++; phase = "off"; scene = cut = pics = null; trayC = 0; want = ""; items = []; slots = []; geo = []; later = []; hint = null; kb = false; selI = selT = null;
 }
 export function puzzleMeasure() {
   if (phase === "off") return;
@@ -199,7 +216,8 @@ function drawItem(x: CanvasRenderingContext2D, i: Item, p: DragPose) {
     if (age < .45) k = keyframes(POP, age / .45, ease)[0];
     if (hint === i && home && board.held() !== i) y -= bump() * i.r * .3;
   }
-  drawPiece(x, pc.pic, { x: p.x, y, k: p.k * k, lift: p.lift }, g.w * sc, a);
+  const z = sc * p.k * k;
+  drawPiece(x, pc.pic, { x: p.x + g.ox * z, y: y + g.oy * z, k: p.k * k, lift: p.lift }, g.w * sc, a);
 }
 
 // The faint picture under the pieces; once it is whole, the picture itself, coming alive
@@ -213,7 +231,7 @@ export function drawPuzzle(x: CanvasRenderingContext2D) {
   x.globalAlpha = 1;
   if (hint && phase === "play" && !board.bound(hint)) {
     const g = geo[hint.k], b = bump(), ga = calm.matches ? (b > .5 ? .8 : 0) : b * .9;
-    if (ga > 0) { x.globalAlpha = ga * a; x.drawImage(pics.pieces[hint.k].glow, bx + g.ax - g.w / 2, by + g.ay - g.h / 2, g.w, g.h); x.globalAlpha = 1; }
+    if (ga > 0) { x.globalAlpha = ga * a; x.drawImage(pics.pieces[hint.k].glow, bx + g.cx + g.ox - g.w / 2, by + g.cy + g.oy - g.h / 2, g.w, g.h); x.globalAlpha = 1; }
   }
 }
 // The keyboard's choice, over the pieces
@@ -229,7 +247,7 @@ function drawAlive(x: CanvasRenderingContext2D, b: Board) {
   const { x: bx, y: by, w, h } = rect, k = w / SW, u = calm.matches ? 0 : clamp((clock - doneAt - LINES) / ALIVE, 0, 1), on = u > 0 && u < 1;
   x.drawImage(b.bg, bx, by, w, h);
   x.save();
-  x.beginPath(); x.rect(bx, by, w, h); x.clip();
+  x.beginPath(); x.roundRect(bx, by, w, h, ROUND * k); x.clip();
   for (const act of b.actors) {
     const p = act.p, box = actorBox(p), art = boxOf(p), W = box.w * k, H = box.h * k;
     let X = bx + (box.x + box.w / 2) * k, Y = by + (box.y + box.h / 2) * k, f = 0, rot = 0, sy = 1;
@@ -279,7 +297,7 @@ export function puzzleKey(e: KeyboardEvent, dir: readonly number[] | undefined, 
 export const puzzleInfo = () => ({
   level: G.level, round: G.caughtInLevel, phase, kb, idle, clock, hintAt, hint: hint?.key ?? -1, scene: scene?.id ?? null, ts, board: rect,
   held: board.held()?.key ?? null, selI: selI?.key ?? null, selT: selT?.key ?? null, ready: !!pics,
-  tray: trayBox(trayEl), cell: trayEl?.firstElementChild ? parseFloat((trayEl.firstElementChild as HTMLElement).style.width) : 0,
-  items: board.items.map(i => ({ key: i.key, x: i.x, y: i.y, r: i.r, w: geo[i.k].w * ts, h: geo[i.k].h * ts, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
+  tray: trayBox(trayEl), cell: trayC, mirror,
+  items: board.items.map(i => ({ key: i.key, x: i.x, y: i.y, r: i.r, w: geo[i.k].w * ts, h: geo[i.k].h * ts, bx: i.x + geo[i.k].ox * ts, by: i.y + geo[i.k].oy * ts, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
   targets: board.targets.map(t => ({ key: t.key, x: t.x, y: t.y, r: t.r, w: geo[t.k].w, h: geo[t.k].h })),
 });
