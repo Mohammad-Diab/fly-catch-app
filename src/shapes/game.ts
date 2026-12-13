@@ -19,14 +19,14 @@ import { SH, SHAPE_SCENES, type ShapeScene, WIDE, centreOn, sceneAt, seat, spots
 // goal: the level's rounds; a round's star comes once every picture is in its outline. alike: pairs of look-alikes
 // shown together; sized: one kind twice, big and small and in two colours. Every flower kind (FLOWERS) counts as one
 // kind here: a round has one flower, or two only as the sized pair, never two of one size (so no look-alike pair of two
-// flowers); emerge: in some games a round or two get one picture more, the ant climbing out of its hole
+// flowers); emerge: in some games a round or two have the ant climbing out of its hole as the last picture
 export interface ShapeLevel { goal: number; pairs: number; alike: number; sized: boolean; emerge: boolean }
 export const SHAPE_LEVELS: ShapeLevel[] = [
   { goal: 3, pairs: 2, alike: 0, sized: false, emerge: false },
   { goal: 3, pairs: 3, alike: 0, sized: false, emerge: false },
   { goal: 4, pairs: 3, alike: 1, sized: false, emerge: false },
   { goal: 4, pairs: 4, alike: 1, sized: false, emerge: false },
-  { goal: 5, pairs: 4, alike: 1, sized: true, emerge: true },
+  { goal: 5, pairs: 5, alike: 1, sized: true, emerge: true },
 ];
 export const shapeLV = () => SHAPE_LEVELS[G.level];
 
@@ -40,8 +40,8 @@ const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72, NEAR_T 
 // least TRAY_MIN pixels where there is room, never much bigger than its outline (TRAY_K); a big one is TRAY_BIG times Z.
 // Lifted, it takes its outline's size. VEIL: how much the scene is softened under the outlines while they wait, by day and night
 const U = 150, KIND: Record<string, number> = { flower: 1.1, daisy: 1.1 }, TRAY_MIN = 104, TRAY_K = 1, TRAY_BIG = 1.15, VEIL = [.2, .1];
-// The ant climbing out, a picture more in a round of a level with emerge set: in most games one such round, in a few two,
-// in some none; outRounds: which of the level's rounds, chosen as the game starts
+// The ant climbing out, a round's last picture in a level with emerge set: in most games one such round, in a few two, in
+// some none; outRounds: which of the level's rounds, chosen as the game starts
 const OUT_K = .8, OUT_A = aspectOf(ANT_OUT.svg(0)), CLIMB = .5;
 let outRounds = new Set<number>(), forceLevel = -1;
 function outPlan() {
@@ -111,32 +111,36 @@ function pickPairs() {
   let picked: [ShapeArt, number, number][] = [], ids = new Set<string>(), host: ReturnType<typeof hostFor> = null;
   const nextLv = G.caughtInLevel + 1 < L.goal ? G.level : G.level + 1, nextR = nextLv === G.level ? G.caughtInLevel + 1 : 0, NL = SHAPE_LEVELS[nextLv];
   const spare = NL && (forceLevel === nextLv || (NL.emerge && outRounds.has(nextR))) ? SHAPE_SCENES.find(sc => sc.hole?.[2])?.id ?? "" : "";   // the ant's own hill waits for the next round
-  for (let tries = 0; tries < 12; tries++) {
-    const due = new Map(SHAPE_ART.map(a => [a.id, (asked.get(a.id) ?? 0) + Math.random() * .9 + (last.has(a.id) ? 2 : 0)]));
-    const d = (id: string) => due.get(id)!;
-    picked = []; ids = new Set();
-    const add = (id: string, sc = 1, look = Math.floor(Math.random() * byId(id).looks)) => { ids.add(id); picked.push([byId(id), sc, look]); };
-    const fl = (id: string) => FLOWERS.includes(id), flowerIn = () => picked.some(p => fl(p[0].id));
-    LOOKALIKES.filter(g => (!g.last || last5) && g.ids.filter(fl).length < 2).map(g => g.ids).sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
-    if (L.sized) {   // never the same picture in two sizes: big and small differ in colour too
-      const a = SHAPE_ART.filter(o => o.pair && !ids.has(o.id) && !(fl(o.id) && flowerIn())).sort((p, q) => d(p.id) - d(q.id))[0], [lb, ls] = shuffle([...a.pair!]);
-      add(a.id, BIG, lb); add(a.id, SMALL, ls);
+  // In a round planned for it, the last picture is the ant climbing out (the round's only ant); if no scene can take it,
+  // the round is picked again without it
+  const wantOut = forceLevel === G.level || (L.emerge && outRounds.has(G.caughtInLevel));
+  let out = -1;
+  for (const withOut of wantOut ? [true, false] : [false]) {
+    for (let tries = 0; tries < 12; tries++) {
+      const due = new Map(SHAPE_ART.map(a => [a.id, (asked.get(a.id) ?? 0) + Math.random() * .9 + (last.has(a.id) ? 2 : 0)]));
+      const d = (id: string) => due.get(id)!;
+      picked = []; ids = new Set();
+      const add = (id: string, sc = 1, look = Math.floor(Math.random() * byId(id).looks)) => { ids.add(id); picked.push([byId(id), sc, look]); };
+      const fl = (id: string) => FLOWERS.includes(id), flowerIn = () => picked.some(p => fl(p[0].id));
+      LOOKALIKES.filter(g => (!g.last || last5) && g.ids.filter(fl).length < 2).map(g => g.ids).sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
+      if (L.sized) {   // never the same picture in two sizes: big and small differ in colour too
+        const a = SHAPE_ART.filter(o => o.pair && !ids.has(o.id) && !(fl(o.id) && flowerIn())).sort((p, q) => d(p.id) - d(q.id))[0], [lb, ls] = shuffle([...a.pair!]);
+        add(a.id, BIG, lb); add(a.id, SMALL, ls);
+      }
+      for (const a of [...SHAPE_ART].sort((a, b) => d(a.id) - d(b.id))) {
+        if (picked.length >= L.pairs - (withOut ? 1 : 0)) break;
+        if (!ids.has(a.id) && !(withOut && a.id === "ant") && !twin(a.id)?.some(o => ids.has(o)) && !(fl(a.id) && flowerIn())) add(a.id);
+      }
+      if (tries < 11 && [...ids].sort().join() === lastSet) continue;
+      const all: typeof picked = withOut ? [...picked, [byId("ant"), 1, 0]] : picked;
+      host = hostFor(all, withOut ? all.length - 1 : -1, spare);
+      if (host) { picked = all; out = withOut ? all.length - 1 : -1; break; }
     }
-    for (const a of [...SHAPE_ART].sort((a, b) => d(a.id) - d(b.id))) {
-      if (picked.length >= L.pairs) break;
-      if (!ids.has(a.id) && !twin(a.id)?.some(o => ids.has(o)) && !(fl(a.id) && flowerIn())) add(a.id);
-    }
-    if (tries < 11 && [...ids].sort().join() === lastSet) continue;
-    host = hostFor(picked, -1, spare);
     if (host) break;
   }
   lastSet = [...ids].sort().join(); last = ids;
   ids.forEach(id => asked.set(id, (asked.get(id) ?? 0) + 1));
-  let h = host ?? { s: SHAPE_SCENES[0], ids: picked.map(() => "") }, out = -1;
-  if (host && !ids.has("ant") && (forceLevel === G.level || (L.emerge && outRounds.has(G.caughtInLevel)))) {   // the round's only ant
-    const more: typeof picked = [...picked, [byId("ant"), 1, 0]], o = hostFor(more, more.length - 1);
-    if (o) { picked = more; h = o; out = more.length - 1; }
-  }
+  const h = host ?? { s: SHAPE_SCENES[0], ids: picked.map(() => "") };
   scene = h.s; mirror = mirrored.has(h.s.id) ? !mirrored.get(h.s.id) : Math.random() < .5; mirrored.set(h.s.id, mirror); lastScene = h.s.id; played.add(h.s.id); used.set(h.s.id, (used.get(h.s.id) ?? 0) + 1);
   return picked.map(([art, sc, look], k) => ({ pair: { art, look, sc, a: aspect(art.svg(look)), w: 0, h: 0, tw: 0, th: 0, hw: 0, out: k === out, piece: null, outPiece: null, want: "" } as Pair, spot: h.ids[k] }));
 }
@@ -147,12 +151,12 @@ function boardIn(room: Box, F: number) {
   const w = room.w - 2 * F, h = room.h - 2 * F, A = clamp(w / h, 1, WIDE), H = Math.max(8, Math.min(h, w / A));
   return { w: H * A, h: H };
 }
-const N = Math.max(...SHAPE_LEVELS.map(L => L.pairs));
+// The tray is sized for N pictures; level 5's fifth lies in two loose rows where that costs the board nothing
+const N = 4;
 function layout() {
   if (!pairs.length || !scene) return;
   const side = traySide(), F = frameW(G.MIN), d = stage.dpr;
   const { Z, lane: L0 } = looseSize(N, side, (room, Z) => Z <= Math.max(TRAY_MIN, boardIn(room, F).h * U / SH * TRAY_K));
-  // A round with a picture more than the most (the ant climbing out) lays them in two loose rows where that costs the board nothing
   const was = boardIn(strip(items.length, Z, side, L0).room, F), two = boardIn(strip(items.length, Z, side, ZIGZAG).room, F);
   const zig = items.length > N && L0 !== ZIGZAG && two.h >= was.h - .5 && two.w >= was.w - .5;
   const lane = zig ? ZIGZAG : L0, t = strip(items.length, Z, side, lane), b = boardIn(t.room, F), H = Math.round(b.h * d) / d, A = b.w / b.h;

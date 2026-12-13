@@ -119,6 +119,23 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bed(p, "c", .02, .98, .93, .04, 2, true);
     p.back += toadstool(p.X(.84), p.Y(.72), 16);
   }, sky: [["sun", .1, .09, .12], ["cloud", .5, .07, .15]], air: AIR5, hole: [.42, .8], more: [[.72, .78, ["bug", "food"]], [.13, .82, ["bug", "food"]], [.86, .86, ["food", "mushroom"]]] },
+
+  { id: "lawn", horizon: .42, paint(p) {
+    ground(p, .45, "#7CC96F", "#70BE64");
+    bed(p, "b", 0, 1, .5, .03, 0, false);
+    bush(p, "bu", .94, .64, .08);
+    cloth(p, "c", .5, .9, .9, 3, YELLOW);
+  }, sky: [["sun", .9, .09, .12], ["cloud", .3, .07, .15]], air: AIR5,
+  more: [[.16, .58, ["mushroom", "flower"]], [.5, .56, ["mushroom", "flower"]], [.84, .58, ["mushroom", "flower"]]] },
+
+  { id: "park", horizon: .42, paint(p) {
+    ground(p, .45);
+    fence(p, "f", -.02, 1.02, .5);
+    bench(p, "be", .44, .86, .5);
+    stump(p, "s", .86, .9, .07);
+    rock(p, "r", .1, .94, .05);
+  }, sky: [["sun", .1, .09, .12], ["cloud", .66, .07, .15]], air: AIR5,
+  more: [[.16, .6, ["mushroom", "flower"]], [.5, .58, ["mushroom", "flower"]], [.84, .6, ["mushroom", "flower"]]] },
 ];
 
 // The scene as "Build the picture" paints it, W units wide; hole: with its ant's hill
