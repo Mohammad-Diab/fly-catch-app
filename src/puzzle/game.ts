@@ -4,14 +4,14 @@ import { finish } from "../game/flow";
 import { burst, levelUp, renderStars } from "../game/hud";
 import { sfx } from "../game/sound";
 import { G } from "../game/state";
-import { type Box, makeTray, placeTray, readingFirst, rtl, toward, trayBox, traySide } from "../game/tray";
+import { type Box, looseAt, looseSize, looseTilt, makeTray, placeTray, readingFirst, strip, toward, trayBox, traySide } from "../game/tray";
 import { clamp, shuffle } from "../game/utils";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
 import { drawRing } from "../shapes/draw";
 import { type Cut, PUZZLE_ICO, ROUND, SH, SW, type Scene, actorBox, boxOf, cutFor, pieceSVG } from "./art";
 import { drawBox, drawPiece } from "./draw";
-import { type Board, makeBoard, pieceGeo } from "./look";
+import { type Board, makeBoard, night, pieceGeo } from "./look";
 import { SCENES } from "./scenes";
 
 // Each level is three rounds, one picture each; its star comes once every piece is in its place.
@@ -81,37 +81,16 @@ function pickScene(): Scene {
 }
 
 const frameW = (B: number) => clamp(B * .028, 6, 16);
-// The tray: a strip along the side where reading starts on a wide screen, along the bottom on an upright one. The pieces
-// lie loosely along it, each a little turned, every other one to the other side; when many, they overlap a little, each a
-// share p of a piece further on than the one before and under it, so each shows most of itself and the last lies on top.
-// A lane is LANE.k times as thick as a piece; where one lane would leave the pieces small (a phone), a wider strip lets
-// them zigzag in two loose rows. Z: a piece's size, the same in every level, the biggest that lets the level with the
-// most pieces still leave the board room (it may shrink to BOARD_MIN of the play area's short side)
-interface Lane { k: number; p: number; j: number }   // thickness, step along, how far apart the two sides are kept (0 to 1)
-const ONE: Lane = { k: 1.6, p: .55, j: .55 }, ZIGZAG: Lane = { k: 2.1, p: .38, j: .8 }, SMALL = 120;
-const PAD = .08, TRAY_MAX = .4, BOARD_MIN = .78, BOARD_MAX = 1.3;
+// The tray (src/game/tray.ts) holds the pieces at one size in every level: the biggest that lets the level with the most
+// pieces still leave the board room (it may shrink to BOARD_MIN of the play area's short side)
+const BOARD_MIN = .78, BOARD_MAX = 1.3;
 // A piece held up is about HELD of the board's width across, whatever the level: never smaller than in the tray, never
 // bigger than in its place, so a big piece doesn't hide the picture; it grows the rest of the way as it snaps in
 const HELD = .34;
-interface Strip { tray: Box; room: Box; p: number }
 const boardIn = (room: Box, B0: number, F: number) => Math.min(B0, room.w - 2 * F, (room.h - 2 * F) * SW / SH);
-const margin = () => clamp(G.MIN * .03, 8, 18);
-function strip(n: number, Z: number, side: boolean, lane: Lane): Strip {
-  const M = margin(), top = G.TOP_PAD + 4, T = Z * lane.k, L = side ? G.H - top - M : G.W - 2 * M;
-  const p = n > 1 ? Math.min(Z * 1.06, (L - Z * (1 + 2 * PAD)) / (n - 1)) : 0, len = Z * (1 + 2 * PAD) + (n - 1) * p;
-  if (!side) return { tray: { x: (G.W - len) / 2, y: G.H - M - T, w: len, h: T }, room: { x: M, y: top, w: G.W - 2 * M, h: G.H - M - T - M - top }, p };
-  const x = rtl() ? G.W - M - T : M;
-  return { tray: { x, y: top + (L - len) / 2, w: T, h: len }, room: { x: rtl() ? M : x + T + M, y: top, w: G.W - T - 3 * M, h: L }, p };
-}
 function traySize(side: boolean) {
-  const N = Math.max(...PUZZLE_LEVELS.map(count)), F = frameW(G.MIN), M = margin(), L = side ? G.H - G.TOP_PAD - 4 - M : G.W - 2 * M;
-  const size = (lane: Lane) => {
-    let Z = Math.min(G.MIN * TRAY_MAX, L / (1 + 2 * PAD + (N - 1) * lane.p));
-    while (Z > 24 && boardIn(strip(N, Z, side, lane).room, G.MIN, F) < G.MIN * BOARD_MIN) Z *= .96;
-    return Z;
-  };
-  const one = size(ONE), two = one < SMALL ? size(ZIGZAG) : 0;
-  return two > one * 1.15 ? { Z: two, lane: ZIGZAG } : { Z: one, lane: ONE };
+  const N = Math.max(...PUZZLE_LEVELS.map(count)), F = frameW(G.MIN);
+  return looseSize(N, side, room => boardIn(room, G.MIN, F) >= G.MIN * BOARD_MIN);
 }
 function layout() {
   if (!cut || !items.length) return;
@@ -126,12 +105,9 @@ function layout() {
   hs = clamp(HELD * BW / d / pm, ts, 1);
   const w = BW / d, h = BH / d;
   rect = { x: Math.round((t.room.x + (t.room.w - w) / 2) * d) / d, y: Math.round((t.room.y + (t.room.h - h) / 2) * d) / d, w, h };
-  const { tray: b, p } = t, free = p - Z * .9;   // a little room to wander along when they don't overlap
   items.forEach((i, k) => {
-    const g = geo[i.k], along = Z * (PAD + .5) + k * p + (free > 0 ? i.jy * Math.min(free, Z * .3) / 2 : 0);
-    const a = (lane.k - 1) / 2 - .04, across = b[side ? "w" : "h"] / 2 + (n > 1 ? (k % 2 ? 1 : -1) * a * (lane.j + (1 - lane.j) * (i.jx + 1) / 2) * Z : i.jx * .05 * Z);
-    const cx = side ? b.x + (rtl() ? b.w - across : across) : b.x + (rtl() ? b.w - along : along), cy = side ? b.y + along : b.y + across;
-    i.x = cx - g.ox * ts; i.y = cy - g.oy * ts; i.r = Math.max(g.w, g.h) * ts / 2;
+    const g = geo[i.k], c = looseAt(t, Z, lane, side, n, k, i.jx, i.jy);
+    i.x = c.x - g.ox * ts; i.y = c.y - g.oy * ts; i.r = Math.max(g.w, g.h) * ts / 2;
   });
   slots.forEach(s => { const g = geo[s.k], q = cut!.parts[s.k]; s.x = rect.x + g.cx; s.y = rect.y + g.cy; s.r = Math.max(q.w, q.h) * w / SW / 2; });
   if (groundEl) groundEl.style.top = G.TOP_PAD * .55 + "px";
@@ -140,11 +116,9 @@ function layout() {
     s.left = rect.x - f + "px"; s.top = rect.y - f + "px"; s.width = w + 2 * f + "px"; s.height = h + 2 * f + "px";
     s.setProperty("--f", f + "px"); s.setProperty("--r", r + "px");
   }
-  if (trayEl) placeTray(trayEl, { tray: t.tray, cells: [], C: Z * .8, room: t.room }, false);
+  if (trayEl) placeTray(trayEl, t, Z);
 }
 // The round's pictures at the board's size, made again after a resize; the old ones are drawn scaled meanwhile
-const darkOS = matchMedia("(prefers-color-scheme: dark)");
-const night = () => { const t = document.documentElement.dataset.theme; return t === "dark" || (t !== "light" && darkOS.matches); };
 function makePics() {
   if (!scene || !cut) return;
   const d = stage.dpr, BW = Math.round(rect.w * d), BH = Math.round(rect.h * d), dark = night(), w = `${BW}x${BH}@${d}${dark ? "n" : "d"}`, g = gen;
@@ -158,7 +132,7 @@ function newRound(wait: number) {
   board.clear(); board.items.length = 0; board.targets.length = 0;
   phase = "wait"; waited = false; hint = null; doneAt = outAt = -1; selI = selT = null;
   scene = pickScene(); mirror = Math.random() < .5; cut = cutFor(L.rows); pics = null; want = "";
-  items = shuffle(Array.from({ length: n }, (_, k): Item => ({ key: k, k, x: 0, y: 0, r: 0, born: 0, jx: Math.random() * 2 - 1, jy: Math.random() * 2 - 1, tilt: (Math.random() < .5 ? 1 : -1) * (2 + Math.random() * 3) * Math.PI / 180 })));
+  items = shuffle(Array.from({ length: n }, (_, k): Item => ({ key: k, k, x: 0, y: 0, r: 0, born: 0, jx: Math.random() * 2 - 1, jy: Math.random() * 2 - 1, tilt: looseTilt() })));
   slots = Array.from({ length: n }, (_, k): Slot => ({ key: k, k, x: 0, y: 0, r: 0 }));
   layout(); makePics();
   after(wait, () => { if (g === gen) waited = true; });

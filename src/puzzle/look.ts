@@ -21,7 +21,10 @@ export function pieceGeo(c: Cut, k: number, BW: number, BH: number): PieceGeo {
   };
 }
 
-const flat = (img: CanvasImageSource, w: number, h: number) => { const c = makeCanvas(w, h); ctx2d(c).drawImage(img, 0, 0, w, h); return c; };
+export const flat = (img: CanvasImageSource, w: number, h: number) => { const c = makeCanvas(w, h); ctx2d(c).drawImage(img, 0, 0, w, h); return c; };
+// The pictures dim a little at night, with the page
+const darkOS = matchMedia("(prefers-color-scheme: dark)");
+export const night = () => { const t = document.documentElement.dataset.theme; return t === "dark" || (t !== "light" && darkOS.matches); };
 function cutOut(img: CanvasImageSource, g: PieceGeo, BW: number, BH: number, dpr: number) {
   const c = makeCanvas(g.X1 - g.X0, g.Y1 - g.Y0), x = ctx2d(c), path = new Path2D(g.d);
   x.translate(-g.X0, -g.Y0);

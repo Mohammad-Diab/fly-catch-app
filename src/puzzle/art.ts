@@ -65,25 +65,27 @@ export function fragOf(p: Prop, frame = 0) {
   if (p.rot) s = `<g transform="rotate(${p.rot} ${f1(p.x)} ${f1(p.y)})">${s}</g>`;
   return s;
 }
-const DEFS = `<defs>${defsFor(BF_COLORS)}<linearGradient id="pz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset=".7" stop-color="#D6F0FF"/></linearGradient>` +
-  `<clipPath id="pz-round"><rect width="${SW}" height="${SH}" rx="${ROUND}"/></clipPath>` +
+const defs = (W: number, H: number) => `<defs>${defsFor(BF_COLORS)}<linearGradient id="pz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset=".7" stop-color="#D6F0FF"/></linearGradient>` +
+  `<clipPath id="pz-round"><rect width="${W}" height="${H}" rx="${ROUND}"/></clipPath>` +
   `<filter id="pz-night" color-interpolation-filters="sRGB"><feColorMatrix values=".8 0 0 0 0 0 .82 0 0 0 0 0 .88 0 .02 0 0 0 1 0"/></filter></defs>`;
+const DEFS = defs(SW, SH);
 const dim = (s: string, night: boolean) => night ? `<g filter="url(#pz-night)">${s}</g>` : s;   // a little darker at night, still in colour
 
-// Its things where they are in the picture shown, mirrored or not
-export const propsOf = (sc: Scene, mirror: boolean) => mirror ? sc.props.map(p => ({ ...p, x: SW - p.x, flip: !p.flip, rot: p.rot && -p.rot })) : sc.props;
+// Its things where they are in the picture shown, mirrored or not. W, H: the picture's size in scene units
+export const propsOf = (sc: Scene, mirror: boolean, W = SW) => mirror ? sc.props.map(p => ({ ...p, x: W - p.x, flip: !p.flip, rot: p.rot && -p.rot })) : sc.props;
 const seedOf = (id: string) => [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
+// Its land, painted: the parts and the places they offer (p.spots), unmirrored
+export function landOf(sc: Scene, W = SW, H = SH) { const p = new Pic(W, H, seedOf(sc.id), 0, false); sc.paint(p); return p; }
 // The sky with far hills, the land, the things in it; actors false leaves out the things that come alive, drawn on their own
-export function sceneSVG(sc: Scene, mirror: boolean, actors = true, night = false) {
-  const p = new Pic(SW, SH, seedOf(sc.id), 0, false), r = rng(seedOf(sc.id) + 1), g = sc.horizon * SH, props = propsOf(sc, mirror);
-  const turn = (s: string) => mirror ? `<g transform="matrix(-1 0 0 1 ${SW} 0)">${s}</g>` : s, a = 20 + r() * 30, b = 20 + r() * 30;
-  sc.paint(p);
-  const back = `<rect width="${SW}" height="${SH}" fill="url(#pz-sky)"/><path d="M0 ${f1(g - a)}Q${f1(SW * (.2 + r() * .15))} ${f1(g - a - 50)} ${f1(SW * .5)} ${f1(g - 18)}T${SW} ${f1(g - b)}V${SH}H0Z" fill="#A6DA8E" stroke="#8CC777" stroke-width="3"/>`;
+export function sceneSVG(sc: Scene, mirror: boolean, actors = true, night = false, W = SW, H = SH) {
+  const p = landOf(sc, W, H), r = rng(seedOf(sc.id) + 1), g = sc.horizon * H, props = propsOf(sc, mirror, W);
+  const turn = (s: string) => mirror ? `<g transform="matrix(-1 0 0 1 ${W} 0)">${s}</g>` : s, a = 20 + r() * 30, b = 20 + r() * 30;
+  const back = `<rect width="${W}" height="${H}" fill="url(#pz-sky)"/><path d="M0 ${f1(g - a)}Q${f1(W * (.2 + r() * .15))} ${f1(g - a - 50)} ${f1(W * .5)} ${f1(g - 18)}T${W} ${f1(g - b)}V${H}H0Z" fill="#A6DA8E" stroke="#8CC777" stroke-width="3"/>`;
   let s = turn(back);
   for (const q of props) if (SKY[q.k]) s += fragOf(q);
   s += turn(p.back + p.front);
   for (const q of props) if (!SKY[q.k] && (actors || !LIFE[q.k])) s += fragOf(q);
-  return `<svg viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none">${DEFS}<g clip-path="url(#pz-round)">${dim(s, night)}</g></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${W === SW && H === SH ? DEFS : defs(W, H)}<g clip-path="url(#pz-round)">${dim(s, night)}</g></svg>`;
 }
 // One thing alone, in its box with room round it for wings and steps, in scene units
 export const ROOM = .3;
