@@ -1,7 +1,8 @@
 import { flora, stage } from "../game/dom";
 import { type DragItem, type DragPose, type DragTarget, dragBoard } from "../game/drag";
 import { finish } from "../game/flow";
-import { burst, levelUp, renderStars } from "../game/hud";
+import { beeAlert, burst, levelUp, renderStars } from "../game/hud";
+import { miss } from "../game/miss";
 import { sfx } from "../game/sound";
 import { G } from "../game/state";
 import { type Box, looseAt, looseSize, looseTilt, makeTray, placeTray, readingFirst, strip, toward, trayBox, traySide } from "../game/tray";
@@ -17,26 +18,28 @@ import { SCENES } from "./scenes";
 // Each level is three rounds, one picture each; its star comes once every piece is in its place.
 // rows: how the picture is cut, the number of pieces in each row from the top (rows of equal height, pieces in a row of
 // equal width), every piece with jigsaw knobs; guide: how strongly the picture shows on the board under the pieces (0 only
-// the lines of the cut). Any picture can be cut any way; the pieces in the tray are one size in every level, the size
+// the lines of the cut); wrong: a piece dropped on another piece's empty place is a mistake.
+// Any picture can be cut any way; the pieces in the tray are one size in every level, the size
 // that fits the level with the most pieces
-export interface PuzzleLevel { goal: number; rows: number[]; guide: number }
+export interface PuzzleLevel { goal: number; rows: number[]; guide: number; wrong: boolean }
 export const PUZZLE_LEVELS: PuzzleLevel[] = [
-  { goal: 3, rows: [2], guide: .32 },
-  { goal: 3, rows: [3], guide: .32 },
-  { goal: 3, rows: [2, 2], guide: .32 },
-  { goal: 3, rows: [2, 3], guide: .32 },
-  { goal: 3, rows: [3, 3], guide: .26 },
+  { goal: 3, rows: [2], guide: .32, wrong: true },
+  { goal: 3, rows: [3], guide: .32, wrong: true },
+  { goal: 3, rows: [2, 2], guide: .32, wrong: true },
+  { goal: 3, rows: [2, 3], guide: .32, wrong: true },
+  { goal: 3, rows: [3, 3], guide: .26, wrong: true },
 ];
 const count = (L: PuzzleLevel) => L.rows.reduce((a, b) => a + b, 0);
 export const puzzleLV = () => PUZZLE_LEVELS[G.level];
 
 // ================= Build the picture =================
 // A picture cut into pieces: they wait in the wooden tray, and the child carries each onto the faint picture on the board
-// (the drag system in src/game/drag.ts). A Play mode: a wrong place just sends the piece home, never a mistake.
+// (the drag system in src/game/drag.ts). A Think mode: where the level sets wrong, a piece dropped on another piece's
+// empty place is the usual mistake (badge and "nuh-uh") and goes home; anywhere else (a filled place too) it just goes home.
 // Pieces wait smaller in the tray, grow partway when lifted and to their full size as they snap into place
-const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, LINES = .45, ALIVE = 1.5;
+const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, LINES = .45, ALIVE = 1.5, NEAR_T = .12;
 interface Item extends DragItem { k: number; born: number; jx: number; jy: number; tilt: number }   // jx, jy, tilt: its own small nudge and turn in the tray
-interface Slot extends DragTarget { k: number }
+interface Slot extends DragTarget { k: number; near: number }   // near: how lit it is under the piece held over it
 // A piece on the board: its size with the knobs, where its middle (without them) is, and how far its picture's centre is from that
 interface Geo { w: number; h: number; cx: number; cy: number; ox: number; oy: number }
 
@@ -65,7 +68,13 @@ const board = dragBoard<Item, Slot>({
     if (selI === i) selI = kb ? readingFirst(left) : null;
     if (!left.length) roundDone();
   },
-  miss() { idle = 0; nextHint = HINT; },
+  miss(_i, t) {
+    idle = 0; nextHint = HINT;
+    if (!t || !puzzleLV().wrong || board.items.some(o => board.bound(o) === t)) return false;
+    beeAlert(t.x, t.y - t.r * .5, "puzzleNo");
+    miss.sayNow();
+    return true;
+  },
 });
 
 export function initPuzzle() {
@@ -84,9 +93,9 @@ const frameW = (B: number) => clamp(B * .028, 6, 16);
 // The tray (src/game/tray.ts) holds the pieces at one size in every level: the biggest that lets the level with the most
 // pieces still leave the board room (it may shrink to BOARD_MIN of the play area's short side)
 const BOARD_MIN = .78, BOARD_MAX = 1.3;
-// A piece held up is about HELD of the board's width across, whatever the level: never smaller than in the tray, never
-// bigger than in its place, so a big piece doesn't hide the picture; it grows the rest of the way as it snaps in
-const HELD = .34;
+// A piece held up is HELD of its own size in its place, so the child can match it with its place: never smaller than in
+// the tray, never bigger than in its place; it grows the rest of the way as it snaps in
+const HELD = .75;
 const boardIn = (room: Box, B0: number, F: number) => Math.min(B0, room.w - 2 * F, (room.h - 2 * F) * SW / SH);
 function traySize(side: boolean) {
   const N = Math.max(...PUZZLE_LEVELS.map(count)), F = frameW(G.MIN);
@@ -102,7 +111,7 @@ function layout() {
   });
   const pm = Math.max(...geo.map(g => Math.max(g.w, g.h)));
   ts = Math.min(1, Z / pm); trayC = Z;
-  hs = clamp(HELD * BW / d / pm, ts, 1);
+  hs = clamp(HELD, ts, 1);
   const w = BW / d, h = BH / d;
   rect = { x: Math.round((t.room.x + (t.room.w - w) / 2) * d) / d, y: Math.round((t.room.y + (t.room.h - h) / 2) * d) / d, w, h };
   items.forEach((i, k) => {
@@ -133,7 +142,7 @@ function newRound(wait: number) {
   phase = "wait"; waited = false; hint = null; doneAt = outAt = -1; selI = selT = null;
   scene = pickScene(); mirror = Math.random() < .5; cut = cutFor(L.rows); pics = null; want = "";
   items = shuffle(Array.from({ length: n }, (_, k): Item => ({ key: k, k, x: 0, y: 0, r: 0, born: 0, jx: Math.random() * 2 - 1, jy: Math.random() * 2 - 1, tilt: looseTilt() })));
-  slots = Array.from({ length: n }, (_, k): Slot => ({ key: k, k, x: 0, y: 0, r: 0 }));
+  slots = Array.from({ length: n }, (_, k): Slot => ({ key: k, k, x: 0, y: 0, r: 0, near: 0 }));
   layout(); makePics();
   after(wait, () => { if (g === gen) waited = true; });
 }
@@ -183,6 +192,8 @@ export function puzzleStep(dt: number) {
   if (due.length) { later = later.filter(l => l.at > clock); due.forEach(l => l.fn()); }
   if (phase !== "off" && want && want.endsWith("n") !== night()) makePics();   // day or night changed: the pictures dim or brighten
   if (phase === "wait" && pics && waited) appear();
+  const over = board.held() ? board.over() : null;   // the place the held piece would drop on lights up softly, right or wrong
+  for (const t of slots) t.near = clamp(t.near + (t === over ? dt : -dt) / NEAR_T, 0, 1);
   if (phase !== "play" || !G.running || G.gameOver) return;
   idle += dt;
   if (idle < nextHint) return;
@@ -220,6 +231,11 @@ export function drawPuzzle(x: CanvasRenderingContext2D) {
   if (phase === "done") drawAlive(x, pics);
   else x.drawImage(pics.guide, bx, by, w, h);
   x.globalAlpha = 1;
+  for (const t of slots) if (t.near > 0 && phase === "play") {
+    const g = geo[t.k]; x.globalAlpha = t.near * a;
+    x.drawImage(pics.pieces[t.k].near, bx + g.cx + g.ox - g.w / 2, by + g.cy + g.oy - g.h / 2, g.w, g.h);
+    x.globalAlpha = 1;
+  }
   if (hint && phase === "play" && !board.bound(hint)) {
     const g = geo[hint.k], b = bump(), ga = calm.matches ? (b > .5 ? .8 : 0) : b * .9;
     if (ga > 0) { x.globalAlpha = ga * a; x.drawImage(pics.pieces[hint.k].glow, bx + g.cx + g.ox - g.w / 2, by + g.cy + g.oy - g.h / 2, g.w, g.h); x.globalAlpha = 1; }

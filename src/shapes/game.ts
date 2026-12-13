@@ -33,7 +33,7 @@ export const shapeLV = () => SHAPE_LEVELS[G.level];
 // in it; the pictures wait loosely in the wooden tray (src/game/tray.ts) and the child carries each into the outline of
 // its own shape (the drag system in src/game/drag.ts). A Play mode: a wrong outline just sends the picture home, never a
 // mistake. Once all are in, the scene shows itself clear and the things in it move a little
-const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72;
+const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72, NEAR_T = .12;
 // U: a picture's size in the scene (KIND: grown or shrunk by its kind), in scene units; in the tray a picture is Z, at
 // least TRAY_MIN pixels where there is room, never much bigger than its outline (TRAY_K); a big one is TRAY_BIG times Z.
 // Lifted, it takes its outline's size. VEIL: how much the scene is softened under the outlines while they wait, by day and night
@@ -41,7 +41,7 @@ const U = 150, KIND: Record<string, number> = { flower: 1.1, daisy: 1.1 }, TRAY_
 const kindK = (id: string) => KIND[id] ?? (id.startsWith("food") ? .9 : 1);
 interface Pair { art: ShapeArt; look: number; sc: number; a: number; w: number; h: number; tw: number; th: number; piece: Piece | null; want: string }
 interface Item extends DragItem { pair: Pair; born: number; landAt: number; jx: number; jy: number; tilt: number }
-interface Slot extends DragTarget { pair: Pair; spot: string; doneAt: number }
+interface Slot extends DragTarget { pair: Pair; spot: string; doneAt: number; near: number }   // near: how lit it is under the picture held over it
 
 let pairs: Pair[] = [], items: Item[] = [], slots: Slot[] = [], scene: ShapeScene | null = null, mirror = false;
 let trayEl: HTMLDivElement | null = null, groundEl: HTMLDivElement | null = null, frameEl: HTMLDivElement | null = null;
@@ -180,7 +180,7 @@ function newRound(wait: number) {
   const got = pickPairs();
   pairs = got.map(o => o.pair);
   items = shuffle(pairs.map((pair, k): Item => ({ key: k, x: 0, y: 0, r: 0, pair, born: 0, landAt: -1, jx: Math.random() * 2 - 1, jy: Math.random() * 2 - 1, tilt: looseTilt() })));
-  slots = got.map(({ pair, spot }, k): Slot => ({ key: k, x: 0, y: 0, r: 0, pair, spot, doneAt: -1 }));
+  slots = got.map(({ pair, spot }, k): Slot => ({ key: k, x: 0, y: 0, r: 0, pair, spot, doneAt: -1, near: 0 }));
   layout();
   Promise.all([makePieces(), makeLand()]).then(() => { if (g === gen) ready = true; });
   after(wait, () => { if (g === gen) waited = true; });
@@ -228,6 +228,8 @@ export function shapesStep(dt: number) {
   if (due.length) { later = later.filter(l => l.at > clock); due.forEach(l => l.fn()); }
   if (phase !== "off" && landWant && landWant.endsWith("n") !== night()) makeLand();   // day or night changed
   if (phase === "wait" && ready && waited) appear();
+  const over = board.held() ? board.over() : null;   // the outline the held picture would drop on lights up softly, right or wrong
+  for (const t of slots) t.near = clamp(t.near + (t === over ? dt : -dt) / NEAR_T, 0, 1);
   if (phase !== "play" || !G.running || G.gameOver) return;
   idle += dt;
   if (idle < nextHint) return;
@@ -282,6 +284,7 @@ export function drawShapes(x: CanvasRenderingContext2D) {
       if (hint === t.pair && t.doneAt < 0) k = 1 + .14 * bump();
     }
     drawOutline(x, pc, t.x, t.y, t.pair.w, a, k);
+    if (t.near > 0) drawOutline(x, pc, t.x, t.y, t.pair.w, a * t.near, k, pc.near);
     if (calm.matches && hint === t.pair && t.doneAt < 0 && bump() > .5) drawOutline(x, pc, t.x, t.y, t.pair.w, a, 1);
   }
   if (!kb || phase !== "play") return;

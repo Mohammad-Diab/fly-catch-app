@@ -3,13 +3,14 @@ import { type Pic, ctx2d, makeCanvas, svgImage, toPic } from "../render/sprites"
 import { type Cut, KNOB_OUT, LIFE, type Life, type Prop, ROUND, SH, SW, type Scene, actorSVG, frameCount, piecePath, propsOf, sceneSVG } from "./art";
 
 // The pictures of one round, made once per board size: the whole scene, the scene without the things that come alive,
-// the faint guide, the pieces cut from the scene, the glow of each piece's place, and the things that come alive
+// the faint guide, the pieces cut from the scene, the glow of each piece's place (the hint) and its soft light (under a
+// piece held over it), and the things that come alive
 
 // Where a piece is on a board of BW × BH device pixels: its path, the whole pixels round it (knobs too) and its middle
 // without the knobs
 export interface PieceGeo { d: string; X0: number; Y0: number; X1: number; Y1: number; CX: number; CY: number }
 export interface Actor { p: Prop; life: Life; frames: Pic[] }
-export interface Board { BW: number; BH: number; still: Pic; bg: Pic; guide: Pic; pieces: { pic: DragPic; glow: Pic }[]; actors: Actor[] }
+export interface Board { BW: number; BH: number; still: Pic; bg: Pic; guide: Pic; pieces: { pic: DragPic; glow: Pic; near: Pic }[]; actors: Actor[] }
 
 export function pieceGeo(c: Cut, k: number, BW: number, BH: number): PieceGeo {
   const p = c.parts[k], sx = BW / SW, sy = BH / SH, e = (i: number) => p.sides[i].some(s => s[1] > 0) ? c.S * KNOB_OUT : 0;
@@ -42,6 +43,18 @@ function glowOf(g: PieceGeo, dpr: number) {
   x.restore();
   return toPic(c);
 }
+// The place under a piece held over it: a soft light along its edge and the faintest warm tint, the same for every place
+function nearOf(g: PieceGeo, dpr: number) {
+  const c = makeCanvas(g.X1 - g.X0, g.Y1 - g.Y0), x = ctx2d(c), path = new Path2D(g.d);
+  x.translate(-g.X0, -g.Y0);
+  x.fillStyle = "rgba(255,244,214,.14)"; x.fill(path);
+  x.save(); x.clip(path);
+  x.lineJoin = "round";
+  x.lineWidth = 7 * dpr; x.strokeStyle = "rgba(255,248,226,.45)"; x.stroke(path);
+  x.lineWidth = 3 * dpr; x.strokeStyle = "rgba(255,252,240,.95)"; x.stroke(path);
+  x.restore();
+  return toPic(c);
+}
 // The scene, faint (a: how strongly), with the lines of the cut: where each piece goes
 function guideOf(img: CanvasImageSource, geos: PieceGeo[], BW: number, BH: number, dpr: number, a: number) {
   const c = makeCanvas(BW, BH), x = ctx2d(c);
@@ -62,7 +75,7 @@ export async function makeBoard(sc: Scene, mirror: boolean, c: Cut, BW: number, 
     guideOf(still, geos, BW, BH, dpr, faint),
     Promise.all(geos.map(async g => {
       const cv = cutOut(still, g, BW, BH, dpr);
-      return { pic: await makeDragPic(cv, cv.width, cv.height, dpr), glow: await glowOf(g, dpr) };
+      return { pic: await makeDragPic(cv, cv.width, cv.height, dpr), glow: await glowOf(g, dpr), near: await nearOf(g, dpr) };
     })),
     Promise.all(live.map(async (p): Promise<Actor> => {
       const box = actorSVG(p, 0, night).match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/)!, w = Math.max(4, Math.round(+box[1] * k)), h = Math.max(4, Math.round(+box[2] * k));

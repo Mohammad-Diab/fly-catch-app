@@ -16,10 +16,10 @@ export function drawPiece(x: CanvasRenderingContext2D, p: Piece, pose: DragPose,
   x.globalAlpha = 1;
 }
 
-export function drawOutline(x: CanvasRenderingContext2D, p: Piece, cx: number, cy: number, size: number, a: number, k: number) {
-  const q = size * k / p.px, D = p.outline.width * q, E = p.outline.height * q;
+export function drawOutline(x: CanvasRenderingContext2D, p: Piece, cx: number, cy: number, size: number, a: number, k: number, img = p.outline) {
+  const q = size * k / p.px, D = img.width * q, E = img.height * q;
   x.globalAlpha = a;
-  x.drawImage(p.outline, cx - D / 2, cy - E / 2, D, E);
+  x.drawImage(img, cx - D / 2, cy - E / 2, D, E);
   x.globalAlpha = 1;
 }
 
