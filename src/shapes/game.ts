@@ -4,7 +4,7 @@ import { finish } from "../game/flow";
 import { burst, levelUp, renderStars } from "../game/hud";
 import { sfx } from "../game/sound";
 import { G } from "../game/state";
-import { type Box, looseAt, looseSize, looseTilt, makeTray, placeTray, readingFirst, strip, toward, trayBox, traySide } from "../game/tray";
+import { type Box, ZIGZAG, looseAt, looseSize, looseTilt, makeTray, placeTray, readingFirst, strip, toward, trayBox, traySide } from "../game/tray";
 import { clamp, shuffle } from "../game/utils";
 import { ROUND, sceneSVG } from "../puzzle/art";
 import { flat, night } from "../puzzle/look";
@@ -19,7 +19,7 @@ import { SH, SHAPE_SCENES, type ShapeScene, WIDE, centreOn, sceneAt, seat, spots
 // goal: the level's rounds; a round's star comes once every picture is in its outline. alike: pairs of look-alikes
 // shown together; sized: one kind twice, big and small and in two colours. Every flower kind (FLOWERS) counts as one
 // kind here: a round has one flower, or two only as the sized pair, never two of one size (so no look-alike pair of two
-// flowers); emerge: in some games a round's ant may be the one climbing out of its hole
+// flowers); emerge: in some games a round or two get one picture more, the ant climbing out of its hole
 export interface ShapeLevel { goal: number; pairs: number; alike: number; sized: boolean; emerge: boolean }
 export const SHAPE_LEVELS: ShapeLevel[] = [
   { goal: 3, pairs: 2, alike: 0, sized: false, emerge: false },
@@ -40,10 +40,14 @@ const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72, NEAR_T 
 // least TRAY_MIN pixels where there is room, never much bigger than its outline (TRAY_K); a big one is TRAY_BIG times Z.
 // Lifted, it takes its outline's size. VEIL: how much the scene is softened under the outlines while they wait, by day and night
 const U = 150, KIND: Record<string, number> = { flower: 1.1, daisy: 1.1 }, TRAY_MIN = 104, TRAY_K = 1, TRAY_BIG = 1.15, VEIL = [.2, .1];
-// The ant climbing out: in some games, in one or two rounds of a level with emerge set, if the round has an ant anyway
-const OUT_K = .93, OUT_A = aspectOf(ANT_OUT.svg(0)), CLIMB = .5;
-let outLeft = 0, forceLevel = -1;
-const outPlan = () => { const r = Math.random(); return r < .7 ? 1 : r < .75 ? 2 : 0; };
+// The ant climbing out, a picture more in a round of a level with emerge set: in most games one such round, in a few two,
+// in some none; outRounds: which of the level's rounds, chosen as the game starts
+const OUT_K = .8, OUT_A = aspectOf(ANT_OUT.svg(0)), CLIMB = .5;
+let outRounds = new Set<number>(), forceLevel = -1;
+function outPlan() {
+  const r = Math.random(), n = r < .7 ? 1 : r < .75 ? 2 : 0, L = SHAPE_LEVELS.find(l => l.emerge);
+  return new Set(L ? shuffle(Array.from({ length: L.goal }, (_, k) => k)).slice(0, n) : []);
+}
 const kindK = (id: string) => KIND[id] ?? (id.startsWith("food") ? .9 : 1);
 // out: the ant climbing out of its hole (its outline and its place are that; in the tray and held it is the whole ant,
 // hw across). w, h: its outline; tw, th: in the tray
@@ -89,11 +93,12 @@ function aspectOf(svg: string) { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d
 const aspect = aspectOf;
 const boxOf = (a: number, L: number) => a >= 1 ? { w: L, h: L / a } : { w: L * a, h: L };
 // The scenes that have a place for every picture: not yet in this game, then used least, never the one just shown
-function hostFor(picked: [ShapeArt, number, number][], out = -1) {
+// spare: a scene to leave for the next round if any other will do
+function hostFor(picked: [ShapeArt, number, number][], out = -1, spare = "") {
   const wants = picked.map(([art, sc, look], k) => k === out ? { kind: "antout", ...boxOf(OUT_A, U * OUT_K) } : { kind: art.id, ...boxOf(aspect(art.svg(look)), U * kindK(art.id) * sc) });
   const all = SHAPE_SCENES.filter(s => s.id !== lastScene), fresh = all.filter(s => !played.has(s.id));
   for (const pool of [fresh, all]) {
-    for (const { s } of pool.map(s => ({ s, due: (used.get(s.id) ?? 0) + Math.random() * .9 })).sort((a, b) => a.due - b.due)) {
+    for (const { s } of pool.map(s => ({ s, due: (used.get(s.id) ?? 0) + Math.random() * .9 + (s.id === spare ? 99 : 0) })).sort((a, b) => a.due - b.due)) {
       const ids = seat(s, wants);
       if (ids) return { s, ids };
     }
@@ -104,6 +109,8 @@ function hostFor(picked: [ShapeArt, number, number][], out = -1) {
 function pickPairs() {
   const L = shapeLV(), byId = (id: string) => SHAPE_ART.find(a => a.id === id)!, last5 = G.level === SHAPE_LEVELS.length - 1, twin = (id: string) => LOOKALIKES.find(g => g.ids.includes(id))?.ids;
   let picked: [ShapeArt, number, number][] = [], ids = new Set<string>(), host: ReturnType<typeof hostFor> = null;
+  const nextLv = G.caughtInLevel + 1 < L.goal ? G.level : G.level + 1, nextR = nextLv === G.level ? G.caughtInLevel + 1 : 0, NL = SHAPE_LEVELS[nextLv];
+  const spare = NL && (forceLevel === nextLv || (NL.emerge && outRounds.has(nextR))) ? SHAPE_SCENES.find(sc => sc.hole?.[2])?.id ?? "" : "";   // the ant's own hill waits for the next round
   for (let tries = 0; tries < 12; tries++) {
     const due = new Map(SHAPE_ART.map(a => [a.id, (asked.get(a.id) ?? 0) + Math.random() * .9 + (last.has(a.id) ? 2 : 0)]));
     const d = (id: string) => due.get(id)!;
@@ -120,16 +127,15 @@ function pickPairs() {
       if (!ids.has(a.id) && !twin(a.id)?.some(o => ids.has(o)) && !(fl(a.id) && flowerIn())) add(a.id);
     }
     if (tries < 11 && [...ids].sort().join() === lastSet) continue;
-    host = hostFor(picked);
+    host = hostFor(picked, -1, spare);
     if (host) break;
   }
   lastSet = [...ids].sort().join(); last = ids;
   ids.forEach(id => asked.set(id, (asked.get(id) ?? 0) + 1));
   let h = host ?? { s: SHAPE_SCENES[0], ids: picked.map(() => "") }, out = -1;
-  const ant = picked.findIndex(p => p[0].id === "ant");
-  if (host && ant >= 0 && outLeft > 0 && (L.emerge || forceLevel === G.level) && (forceLevel === G.level || Math.random() < .5 || G.caughtInLevel === L.goal - 1)) {
-    const o = hostFor(picked, ant);
-    if (o) { h = o; out = ant; outLeft--; }
+  if (host && !ids.has("ant") && (forceLevel === G.level || (L.emerge && outRounds.has(G.caughtInLevel)))) {   // the round's only ant
+    const more: typeof picked = [...picked, [byId("ant"), 1, 0]], o = hostFor(more, more.length - 1);
+    if (o) { picked = more; h = o; out = more.length - 1; }
   }
   scene = h.s; mirror = mirrored.has(h.s.id) ? !mirrored.get(h.s.id) : Math.random() < .5; mirrored.set(h.s.id, mirror); lastScene = h.s.id; played.add(h.s.id); used.set(h.s.id, (used.get(h.s.id) ?? 0) + 1);
   return picked.map(([art, sc, look], k) => ({ pair: { art, look, sc, a: aspect(art.svg(look)), w: 0, h: 0, tw: 0, th: 0, hw: 0, out: k === out, piece: null, outPiece: null, want: "" } as Pair, spot: h.ids[k] }));
@@ -145,8 +151,11 @@ const N = Math.max(...SHAPE_LEVELS.map(L => L.pairs));
 function layout() {
   if (!pairs.length || !scene) return;
   const side = traySide(), F = frameW(G.MIN), d = stage.dpr;
-  const { Z, lane } = looseSize(N, side, (room, Z) => Z <= Math.max(TRAY_MIN, boardIn(room, F).h * U / SH * TRAY_K));
-  const t = strip(items.length, Z, side, lane), b = boardIn(t.room, F), H = Math.round(b.h * d) / d, A = b.w / b.h;
+  const { Z, lane: L0 } = looseSize(N, side, (room, Z) => Z <= Math.max(TRAY_MIN, boardIn(room, F).h * U / SH * TRAY_K));
+  // A round with a picture more than the most (the ant climbing out) lays them in two loose rows where that costs the board nothing
+  const was = boardIn(strip(items.length, Z, side, L0).room, F), two = boardIn(strip(items.length, Z, side, ZIGZAG).room, F);
+  const zig = items.length > N && L0 !== ZIGZAG && two.h >= was.h - .5 && two.w >= was.w - .5;
+  const lane = zig ? ZIGZAG : L0, t = strip(items.length, Z, side, lane), b = boardIn(t.room, F), H = Math.round(b.h * d) / d, A = b.w / b.h;
   wide = Math.round(SH * A);
   const q = H / SH, w = wide * q;
   rect = { x: Math.round((t.room.x + (t.room.w - w) / 2) * d) / d, y: Math.round((t.room.y + (t.room.h - H) / 2) * d) / d, w, h: H };
@@ -226,7 +235,7 @@ export function shapesStart() {
   frameEl = document.createElement("div"); frameEl.className = "puzframe";
   trayEl = makeTray();
   flora.append(groundEl, frameEl, trayEl);
-  clock = 0; later = []; played.clear(); mirrored.clear(); outLeft = forceLevel >= 0 ? 9 : outPlan();
+  clock = 0; later = []; played.clear(); mirrored.clear(); outRounds = outPlan();
   board.on();
   newRound(.5);
 }
@@ -355,30 +364,28 @@ export const shapesInfo = () => ({
 });
 // For the development tools: what fn does to the picking, undone afterwards
 function keeping<T>(fn: () => T): T {
-  const keep = { level: G.level, round: G.caughtInLevel, asked: new Map(asked), used: new Map(used), played: new Set(played), mirrored: new Map(mirrored), last, lastSet, lastScene, scene, mirror, outLeft };
+  const keep = { level: G.level, round: G.caughtInLevel, asked: new Map(asked), used: new Map(used), played: new Set(played), mirrored: new Map(mirrored), last, lastSet, lastScene, scene, mirror, outRounds };
   try { return fn(); } finally {
     G.level = keep.level; G.caughtInLevel = keep.round; asked.clear(); keep.asked.forEach((v, k) => asked.set(k, v)); used.clear(); keep.used.forEach((v, k) => used.set(k, v));
     played.clear(); keep.played.forEach(v => played.add(v)); mirrored.clear(); keep.mirrored.forEach((v, k) => mirrored.set(k, v));
-    ({ last, lastSet, lastScene, scene, mirror, outLeft } = keep);
+    ({ last, lastSet, lastScene, scene, mirror, outRounds } = keep);
   }
 }
 // n rounds picked one after another at a level, as a game would
 export const shapesSample = (level: number, n: number) => keeping(() => {
-  G.level = level; outLeft = 0;
+  G.level = level; outRounds = new Set();
   return Array.from({ length: n }, () => { const r = pickPairs(); return { kinds: r.map(o => o.pair.art.id + (o.pair.sc === 1 ? "" : o.pair.sc > 1 ? "+" : "-")), scene: scene!.id, mirror, spots: r.map(o => o.spot) }; });
 });
-// games times the rounds of a level as a new game would have them: how many games show the ant climbing out 0, 1 or 2 times
-// (asIf: as if the level had emerge set)
-export const shapesOutCheck = (level: number, games: number, asIf = false) => keeping(() => {
-  const seen = [0, 0, 0], plans = [0, 0, 0], L = SHAPE_LEVELS[level], was = L.emerge;
-  L.emerge ||= asIf;
+// games times the rounds of the emerge level as new games would have them: how many games show the ant climbing out
+// 0, 1 or 2 times, as planned and as shown
+export const shapesOutCheck = (games: number) => keeping(() => {
+  const seen = [0, 0, 0], plans = [0, 0, 0], level = SHAPE_LEVELS.findIndex(l => l.emerge), L = SHAPE_LEVELS[level];
   for (let g = 0; g < games; g++) {
-    outLeft = outPlan(); plans[outLeft]++; G.level = level; let n = 0;
+    outRounds = outPlan(); plans[outRounds.size]++; G.level = level; let n = 0;
     for (let r = 0; r < L.goal; r++) { G.caughtInLevel = r; if (pickPairs().some(o => o.pair.out)) n++; }
     seen[n]++;
   }
-  L.emerge = was;
   return { plans, seen };
 });
-// Forces the ant climbing out in every round of a level that has an ant (-1: as the game decides)
-export function shapesForceOut(level: number) { forceLevel = level; outLeft = level >= 0 ? 9 : outPlan(); }
+// Forces the ant climbing out in every round of a level (-1: as the game decides)
+export function shapesForceOut(level: number) { forceLevel = level; }

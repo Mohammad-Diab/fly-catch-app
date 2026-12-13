@@ -14,7 +14,8 @@ export interface Box { x: number; y: number; w: number; h: number }
 export interface Lane { k: number; p: number; j: number }   // thickness, step along, how far apart the two sides are kept (0 to 1)
 // room: the rest of the play area, under the HUD
 export interface Strip { tray: Box; room: Box; p: number }
-const ONE: Lane = { k: 1.6, p: .55, j: .55 }, ZIGZAG: Lane = { k: 2.1, p: .38, j: .8 }, SMALL = 120;
+const ONE: Lane = { k: 1.6, p: .55, j: .55 }, SMALL = 120;
+export const ZIGZAG: Lane = { k: 2.1, p: .38, j: .8 };
 const PAD = .08, TRAY_MAX = .4;
 
 export const rtl = () => document.documentElement.dir === "rtl";

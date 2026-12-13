@@ -15,7 +15,7 @@ export interface ShapeScene {
   sky: [Kind, number, number, number][]; air: [number, number][]; more?: [number, number, Fit[]][]; hole?: [number, number, boolean?];
 }
 // The hill, HILL of SH across (half as high); the ant climbing out stands RIM below its middle
-const HILL = .44, RIM = -.013, HILL_KIND: Kind = "hill";
+const HILL = .36, RIM = -.013, HILL_KIND: Kind = "hill";
 // A place for a picture: x, y its middle (in the air) or where it stands (foot)
 export interface Spot { id: string; x: number; y: number; fits: string[]; foot: boolean }
 
@@ -26,7 +26,7 @@ const NOT = /Bark|Reeds|Wheel|Frond|^f(Top|Behind|Rail1)$|^tree\d?Leaf/;   // pl
 const DARK = ["#3F9B53", "#378C49", "#4AA75C"], SOFT = ["#7FC46A", "#6DB85C", "#8FD079"];
 const BLUE = ["#F2F7FF", "#2F6FB0", "#5B9BE0"], YELLOW = ["#FFFBEA", "#C9971C", "#F2C440"];
 
-const AIR: [number, number][] = [[.24, .26], [.56, .22], [.8, .38], [.4, .5]];
+const AIR: [number, number][] = [[.24, .26], [.56, .22], [.8, .38], [.4, .5]], AIR5: [number, number][] = [[.18, .22], [.5, .17], [.82, .24], [.3, .45], [.7, .45]];
 export const SHAPE_SCENES: ShapeScene[] = [
   { id: "garden", horizon: .42, paint(p) {
     ground(p, .45);
@@ -35,7 +35,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bush(p, "bu", .88, .64, .12);
     bed(p, "b", .02, .98, .9, .04, 3, true);
     rock(p, "r", .56, .72, .07);
-  }, sky: [["sun", .9, .09, .12], ["cloud", .5, .07, .15]], air: [[.3, .26], [.62, .3], [.84, .42], [.42, .5]], hole: [.32, .74] },
+  }, sky: [["sun", .9, .09, .12], ["cloud", .5, .07, .15]], air: [[.3, .26], [.62, .3], [.84, .42], [.42, .5], [.14, .2]], hole: [.32, .74] },
 
   { id: "picnic", horizon: .4, paint(p) {
     ground(p, .43);
@@ -61,8 +61,9 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bush(p, "bu", .08, .6, .12);
     bed(p, "b", .02, .6, .97, .036, 1, true);
     rock(p, "r", .78, .93, .07);
-  }, sky: [["sun", .1, .09, .12], ["cloud", .6, .07, .15]], air: AIR, hole: [.48, .68, true],
-  more: [[.2, .8, ["bug", "food"]], [.76, .76, ["bug", "food"]], [.36, .95, ["food", "bug"]], [.6, .95, ["food", "bug"]]] },
+  }, sky: [["sun", .1, .09, .12], ["cloud", .6, .07, .15]], air: AIR5, hole: [.5, .8, true],
+  more: [[.16, .76, ["bug", "food"]], [.84, .74, ["bug", "food"]], [.2, .92, ["food", "bug"]], [.8, .92, ["food", "bug"]],
+    [.15, .62, ["mushroom", "flower"]], [.86, .9, ["mushroom", "flower"]], [.64, .93, ["mushroom", "flower", "food"]]] },
 
   { id: "pond", horizon: .4, paint(p) {
     ground(p, .43, "#7CC96F", "#70BE64");
@@ -107,7 +108,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bed(p, "a", 0, .7, .66, .032, 2, false);
     bed(p, "c", .02, .98, .93, .04, 2, true);
     p.back += toadstool(p.X(.84), p.Y(.72), 16);
-  }, sky: [["sun", .1, .09, .12], ["cloud", .5, .07, .15]], air: AIR, hole: [.42, .8] },
+  }, sky: [["sun", .1, .09, .12], ["cloud", .5, .07, .15]], air: AIR5, hole: [.42, .8], more: [[.72, .78, ["bug", "food"]], [.13, .82, ["bug", "food"]], [.86, .86, ["food", "mushroom"]]] },
 ];
 
 // The scene as "Build the picture" paints it, W units wide; hole: with its ant's hill
