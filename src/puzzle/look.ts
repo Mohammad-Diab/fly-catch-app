@@ -1,34 +1,23 @@
 import { type DragPic, makeDragPic } from "../game/drag";
 import { type Pic, ctx2d, makeCanvas, svgImage, toPic } from "../render/sprites";
-import { KNOB_K, KNOB_OUT, LIFE, type Life, type Prop, ROUND, SH, SW, type Scene, actorSVG, frameCount, piecePath, propsOf, sceneSVG } from "./art";
+import { type Cut, KNOB_OUT, LIFE, type Life, type Prop, ROUND, SH, SW, type Scene, actorSVG, frameCount, piecePath, propsOf, sceneSVG } from "./art";
 
 // The pictures of one round, made once per board size: the whole scene, the scene without the things that come alive,
 // the faint guide, the pieces cut from the scene, the glow of each piece's place, and the things that come alive
 
-// outs: each piece's sides (top, right, bottom, left): 0 straight, 1 a knob out, -1 a knob in
-export interface Cut { cols: number; rows: number; outs: number[][] }
 // Where a piece is on a board of BW × BH device pixels: its path, the whole pixels round it (knobs too) and its middle
 // without the knobs
 export interface PieceGeo { d: string; X0: number; Y0: number; X1: number; Y1: number; CX: number; CY: number }
 export interface Actor { p: Prop; life: Life; frames: Pic[] }
 export interface Board { BW: number; BH: number; still: Pic; bg: Pic; guide: Pic; pieces: { pic: DragPic; glow: Pic }[]; actors: Actor[] }
 
-export function cutFor(cols: number, rows: number): Cut {
-  const r = () => Math.random() < .5 ? 1 : -1;
-  const down = Array.from({ length: rows + 1 }, (_, y) => Array.from({ length: cols }, () => y > 0 && y < rows ? r() : 0));   // knob into the row below: 1
-  const right = Array.from({ length: rows }, () => Array.from({ length: cols + 1 }, (_, x) => x > 0 && x < cols ? r() : 0));   // into the column to the right: 1
-  const outs: number[][] = [];
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) outs.push([-down[y][x], right[y][x + 1], down[y + 1][x], -right[y][x]]);
-  return { cols, rows, outs };
-}
 export function pieceGeo(c: Cut, k: number, BW: number, BH: number): PieceGeo {
-  const cw = SW / c.cols, ch = SH / c.rows, S = Math.min(cw, ch) * KNOB_K, sx = BW / SW, sy = BH / SH;
-  const cx = k % c.cols, cy = Math.floor(k / c.cols), x0 = cx * cw, y0 = cy * ch, o = c.outs[k], e = (i: number) => o[i] > 0 ? S * KNOB_OUT : 0;
-  const L = cx === 0, T = cy === 0, R = cx === c.cols - 1, B = cy === c.rows - 1, round = [L && T, R && T, R && B, L && B].map(b => b ? ROUND : 0);
+  const p = c.parts[k], sx = BW / SW, sy = BH / SH, e = (i: number) => p.sides[i].some(s => s[1] > 0) ? c.S * KNOB_OUT : 0;
+  const L = p.x < 1, T = p.y < 1, R = p.x + p.w > SW - 1, B = p.y + p.h > SH - 1, round = [L && T, R && T, R && B, L && B].map(b => b ? ROUND : 0);
   return {
-    d: piecePath(x0, y0, cw, ch, o, S, sx, sy, round),
-    X0: Math.floor((x0 - e(3)) * sx), Y0: Math.floor((y0 - e(0)) * sy), X1: Math.ceil((x0 + cw + e(1)) * sx), Y1: Math.ceil((y0 + ch + e(2)) * sy),
-    CX: (x0 + cw / 2) * sx, CY: (y0 + ch / 2) * sy,
+    d: piecePath(p.x, p.y, p.w, p.h, p.sides, c.S, sx, sy, round),
+    X0: Math.floor((p.x - e(3)) * sx), Y0: Math.floor((p.y - e(0)) * sy), X1: Math.ceil((p.x + p.w + e(1)) * sx), Y1: Math.ceil((p.y + p.h + e(2)) * sy),
+    CX: (p.x + p.w / 2) * sx, CY: (p.y + p.h / 2) * sy,
   };
 }
 
@@ -61,10 +50,10 @@ function guideOf(img: CanvasImageSource, geos: PieceGeo[], BW: number, BH: numbe
   return toPic(c);
 }
 
-export async function makeBoard(sc: Scene, mirror: boolean, c: Cut, BW: number, BH: number, dpr: number, faint: number): Promise<Board> {
+export async function makeBoard(sc: Scene, mirror: boolean, c: Cut, BW: number, BH: number, dpr: number, faint: number, night: boolean): Promise<Board> {
   const k = BW / SW, live = propsOf(sc, mirror).filter(p => LIFE[p.k]);
-  const [still, bg] = await Promise.all([svgImage(sceneSVG(sc, mirror), BW, BH), svgImage(sceneSVG(sc, mirror, false), BW, BH)]);
-  const geos = c.outs.map((_, i) => pieceGeo(c, i, BW, BH));
+  const [still, bg] = await Promise.all([svgImage(sceneSVG(sc, mirror, true, night), BW, BH), svgImage(sceneSVG(sc, mirror, false, night), BW, BH)]);
+  const geos = c.parts.map((_, i) => pieceGeo(c, i, BW, BH));
   const [stillPic, bgPic, guide, pieces, actors] = await Promise.all([
     toPic(flat(still, BW, BH)), toPic(flat(bg, BW, BH)),
     guideOf(still, geos, BW, BH, dpr, faint),
@@ -73,8 +62,8 @@ export async function makeBoard(sc: Scene, mirror: boolean, c: Cut, BW: number, 
       return { pic: await makeDragPic(cv, cv.width, cv.height, dpr), glow: await glowOf(g, dpr) };
     })),
     Promise.all(live.map(async (p): Promise<Actor> => {
-      const box = actorSVG(p, 0).match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/)!, w = Math.max(4, Math.round(+box[1] * k)), h = Math.max(4, Math.round(+box[2] * k));
-      const frames = await Promise.all(Array.from({ length: frameCount(p) }, (_, f) => svgImage(actorSVG(p, f), w, h).then(i => toPic(flat(i, w, h)))));
+      const box = actorSVG(p, 0, night).match(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/)!, w = Math.max(4, Math.round(+box[1] * k)), h = Math.max(4, Math.round(+box[2] * k));
+      const frames = await Promise.all(Array.from({ length: frameCount(p) }, (_, f) => svgImage(actorSVG(p, f, night), w, h).then(i => toPic(flat(i, w, h)))));
       return { p, life: LIFE[p.k]!, frames };
     })),
   ]);

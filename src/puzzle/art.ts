@@ -66,13 +66,15 @@ export function fragOf(p: Prop, frame = 0) {
   return s;
 }
 const DEFS = `<defs>${defsFor(BF_COLORS)}<linearGradient id="pz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset=".7" stop-color="#D6F0FF"/></linearGradient>` +
-  `<clipPath id="pz-round"><rect width="${SW}" height="${SH}" rx="${ROUND}"/></clipPath></defs>`;
+  `<clipPath id="pz-round"><rect width="${SW}" height="${SH}" rx="${ROUND}"/></clipPath>` +
+  `<filter id="pz-night" color-interpolation-filters="sRGB"><feColorMatrix values=".8 0 0 0 0 0 .82 0 0 0 0 0 .88 0 .02 0 0 0 1 0"/></filter></defs>`;
+const dim = (s: string, night: boolean) => night ? `<g filter="url(#pz-night)">${s}</g>` : s;   // a little darker at night, still in colour
 
 // Its things where they are in the picture shown, mirrored or not
 export const propsOf = (sc: Scene, mirror: boolean) => mirror ? sc.props.map(p => ({ ...p, x: SW - p.x, flip: !p.flip, rot: p.rot && -p.rot })) : sc.props;
 const seedOf = (id: string) => [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
 // The sky with far hills, the land, the things in it; actors false leaves out the things that come alive, drawn on their own
-export function sceneSVG(sc: Scene, mirror: boolean, actors = true) {
+export function sceneSVG(sc: Scene, mirror: boolean, actors = true, night = false) {
   const p = new Pic(SW, SH, seedOf(sc.id), 0, false), r = rng(seedOf(sc.id) + 1), g = sc.horizon * SH, props = propsOf(sc, mirror);
   const turn = (s: string) => mirror ? `<g transform="matrix(-1 0 0 1 ${SW} 0)">${s}</g>` : s, a = 20 + r() * 30, b = 20 + r() * 30;
   sc.paint(p);
@@ -81,7 +83,7 @@ export function sceneSVG(sc: Scene, mirror: boolean, actors = true) {
   for (const q of props) if (SKY[q.k]) s += fragOf(q);
   s += turn(p.back + p.front);
   for (const q of props) if (!SKY[q.k] && (actors || !LIFE[q.k])) s += fragOf(q);
-  return `<svg viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none">${DEFS}<g clip-path="url(#pz-round)">${s}</g></svg>`;
+  return `<svg viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none">${DEFS}<g clip-path="url(#pz-round)">${dim(s, night)}</g></svg>`;
 }
 // One thing alone, in its box with room round it for wings and steps, in scene units
 export const ROOM = .3;
@@ -89,9 +91,9 @@ export function actorBox(p: Prop) {
   const b = boxOf(p), m = Math.max(b.w, b.h) * ROOM;
   return { x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m };
 }
-export function actorSVG(p: Prop, frame: number) {
+export function actorSVG(p: Prop, frame: number, night = false) {
   const b = actorBox(p);
-  return `<svg viewBox="${f1(b.x)} ${f1(b.y)} ${f1(b.w)} ${f1(b.h)}">${DEFS}${fragOf(p, frame)}</svg>`;
+  return `<svg viewBox="${f1(b.x)} ${f1(b.y)} ${f1(b.w)} ${f1(b.h)}">${DEFS}${dim(fragOf(p, frame), night)}</svg>`;
 }
 
 // ---- Cutting ----
@@ -107,19 +109,51 @@ function side(ax: number, ay: number, bx: number, by: number, out: number, S: nu
   };
   return KNOB.map(([u1, v1, u2, v2, u3, v3]) => `C${at(u1, v1)} ${at(u2, v2)} ${at(u3, v3)}`).join("");
 }
-// outs: top, right, bottom, left. sx, sy: scale to pixels. round: the corners' radii (top left, top right, bottom right,
-// bottom left), only where two straight sides meet
-export function piecePath(x0: number, y0: number, w: number, h: number, outs: number[], S: number, sx = 1, sy = 1, round = [0, 0, 0, 0]) {
+// A side: its stretches in the order the piece goes round, each [length, out]; out 0 straight, 1 a knob out, -1 a knob in
+export type Side = [number, number][];
+// sides: top, right, bottom, left, each a Side or one out for the whole side. sx, sy: scale to pixels. round: the corners'
+// radii (top left, top right, bottom right, bottom left), only where two straight sides meet
+export function piecePath(x0: number, y0: number, w: number, h: number, sides: (number | Side)[], S: number, sx = 1, sy = 1, round = [0, 0, 0, 0]) {
   const c = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]];
   const pt = (x: number, y: number) => `${f1(x * sx)} ${f1(y * sy)}`;
   const near = (i: number, j: number, r: number) => { const [ax, ay] = c[i], [bx, by] = c[j], L = Math.hypot(bx - ax, by - ay); return pt(ax + (bx - ax) * r / L, ay + (by - ay) * r / L); };
   let d = "M" + near(0, 1, round[0]);
   for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4, r = round[j];
-    d += outs[i] ? side(c[i][0], c[i][1], c[j][0], c[j][1], outs[i], S, sx, sy) : "L" + near(j, i, r);
+    const j = (i + 1) % 4, r = round[j], [ax, ay] = c[i], [bx, by] = c[j], L = Math.hypot(bx - ax, by - ay), sd = sides[i];
+    const segs: Side = typeof sd === "number" ? [[L, sd]] : sd;
+    let at = 0;
+    segs.forEach(([len, out], n) => {
+      const t0 = at / L, t1 = (at += len) / L;
+      if (out) d += side(ax + (bx - ax) * t0, ay + (by - ay) * t0, ax + (bx - ax) * t1, ay + (by - ay) * t1, out, S, sx, sy);
+      else d += "L" + (n === segs.length - 1 ? near(j, i, r) : pt(ax + (bx - ax) * t1, ay + (by - ay) * t1));
+    });
     if (r) d += `A${f1(r * sx)} ${f1(r * sy)} 0 0 1 ${near(j, (j + 1) % 4, r)}`;
   }
   return d + "Z";
+}
+// How a picture is cut: rows, top to bottom, of equal height, each into its number of equal pieces. Pieces side by side
+// share a knob; between rows each stretch where a piece meets one below gets a knob when it is long enough for one.
+// S: the knobs' size, the same everywhere. Scene units; the pieces in reading order
+export interface Part { x: number; y: number; w: number; h: number; sides: Side[] }
+export interface Cut { rows: number[]; parts: Part[]; S: number }
+export function cutFor(rows: number[]): Cut {
+  const R = rows.length, h = SH / R, S = Math.min(h, ...rows.map(n => SW / n)) * KNOB_K, r = () => Math.random() < .5 ? 1 : -1;
+  const line: Part[][] = rows.map((n, y) => Array.from({ length: n }, (_, x) => ({ x: x * SW / n, y: y * h, w: SW / n, h, sides: [[], [[h, 0]], [], [[h, 0]]] as Side[] })));
+  for (const row of line) row.forEach((a, x) => { const b = row[x + 1]; if (!b) return; const o = r(); a.sides[1] = [[h, o]]; b.sides[3] = [[h, -o]]; });
+  line.forEach((row, y) => {
+    if (y === 0) row.forEach(a => a.sides[0].push([a.w, 0]));
+    if (y === R - 1) row.forEach(a => a.sides[2].push([a.w, 0]));
+    const below = line[y + 1];
+    if (!below) return;
+    const xs = [...new Set([...row, ...below].flatMap(p => [p.x, p.x + p.w]).map(v => Math.round(v * 1e3) / 1e3))].sort((a, b) => a - b);
+    for (let k = 0; k < xs.length - 1; k++) {
+      const a = xs[k], len = xs[k + 1] - a, mid = a + len / 2, o = len >= S * .7 ? r() : 0;   // knob into the row below: 1
+      row.find(p => p.x < mid && mid < p.x + p.w)!.sides[2].push([len, o]);
+      below.find(p => p.x < mid && mid < p.x + p.w)!.sides[0].push([len, -o]);
+    }
+  });
+  for (const row of line) row.forEach(p => p.sides[2].reverse());   // the bottom goes right to left
+  return { rows, parts: line.flat(), S };
 }
 
 // ---- The menu tile, the door's peek and the level banner ----
