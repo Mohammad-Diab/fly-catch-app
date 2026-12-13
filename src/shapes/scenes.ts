@@ -34,7 +34,8 @@ const NOT = /Bark|Reeds|Wheel|Frond|^f(Top|Behind|Rail1)$|^tree\d?Leaf/;   // pl
 const DARK = ["#3F9B53", "#378C49", "#4AA75C"], SOFT = ["#7FC46A", "#6DB85C", "#8FD079"];
 const BLUE = ["#F2F7FF", "#2F6FB0", "#5B9BE0"], YELLOW = ["#FFFBEA", "#C9971C", "#F2C440"];
 
-const AIR: [number, number][] = [[.24, .26], [.56, .22], [.8, .38], [.4, .5]], AIR5: [number, number][] = [[.18, .22], [.5, .17], [.82, .24], [.3, .45], [.7, .45]];
+const AIR: [number, number][] = [[.24, .26], [.56, .22], [.8, .38], [.4, .5]], AIR5: [number, number][] = [[.18, .22], [.5, .17], [.82, .24], [.3, .45], [.7, .45]],
+  AIR_HOLE: [number, number][] = [[.22, .27], [.5, .2], [.78, .27], [.3, .47], [.7, .47]];   // with the sun and a cloud in the corners
 export const SHAPE_SCENES: ShapeScene[] = [
   { id: "garden", horizon: .42, paint(p) {
     ground(p, .45);
@@ -70,7 +71,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bush(p, "bu", .08, .6, .12);
     bed(p, "b", .02, .6, .97, .036, 1, true);
     rock(p, "r", .78, .93, .07);
-  }, sky: [["sun", .1, .09, .12], ["cloud", .6, .07, .15]], air: AIR5, hole: [.5, .8, true],
+  }, sky: [["sun", .92, .08, .1], ["cloud", .08, .07, .12]], air: AIR_HOLE, hole: [.5, .8, true],
   more: [[.16, .76, ["bug", "food"]], [.84, .74, ["bug", "food"]], [.2, .92, ["food", "bug"]], [.8, .92, ["food", "bug"]],
     [.15, .62, ["mushroom", "flower"]], [.86, .9, ["mushroom", "flower"]], [.64, .93, ["mushroom", "flower", "food"]],
     [.28, .6, ["mushroom", "flower"]], [.72, .62, ["mushroom", "flower"]], [.6, .56, ["food", "mushroom"]]] },
@@ -118,7 +119,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bed(p, "a", 0, .7, .66, .032, 2, false);
     bed(p, "c", .02, .98, .93, .04, 2, true);
     p.back += toadstool(p.X(.84), p.Y(.72), 16);
-  }, sky: [["sun", .1, .09, .12], ["cloud", .5, .07, .15]], air: AIR5, hole: [.42, .8], more: [[.72, .78, ["bug", "food"]], [.13, .82, ["bug", "food"]], [.86, .86, ["food", "mushroom"]]] },
+  }, sky: [["sun", .08, .08, .1], ["cloud", .9, .07, .12]], air: AIR_HOLE, hole: [.42, .8], more: [[.72, .78, ["bug", "food"]], [.13, .82, ["bug", "food"]], [.86, .86, ["food", "mushroom"]]] },
 
   { id: "lawn", horizon: .42, paint(p) {
     ground(p, .45, "#7CC96F", "#70BE64");
@@ -155,16 +156,16 @@ export function placesOf(sc: ShapeScene, W: number) {
   sc.more?.forEach(([u, v, f], i) => out.push({ id: "more" + i, x: u * W, y: v * SH, fits: [...new Set(f.flatMap(x => FITS[x]))], foot: true }));
   if (sc.hole) out.push({ id: "hole", x: sc.hole[0] * W, y: (sc.hole[1] + RIM) * SH, fits: ["antout"], foot: true });
   const h = sc.hole, hill = h?.[2] ? [{ x0: (h[0] - HILL * .42) * W, x1: (h[0] + HILL * .42) * W, y0: (h[1] - HILL * .2) * SH, y1: (h[1] + HILL * .22) * SH }] : [];
-  const sky = sc.sky.filter(([k]) => k === "sun").map(([, u, v, z]) => ({ x0: (u - z * .5) * W, x1: (u + z * .5) * W, y0: (v - z * .4) * SH, y1: (v + z * .4) * SH }));   // z: a share of SH, as is W
+  const sky = sc.sky.map(([, u, v, z]) => ({ x0: (u - z * .5) * W, x1: (u + z * .5) * W, y0: (v - z * .4) * SH, y1: (v + z * .4) * SH }));   // z: a share of SH, as is W
   return { spots: out, trees: [...trees.get(p) ?? [], ...hill], sky, ground: (sc.horizon + GROUND) * SH };   // a hill always there is kept clear too
 }
 export const spotsOf = (sc: ShapeScene, W: number) => placesOf(sc, W).spots;
 // Everything but the flying things stands below the horizon and keeps off the trees; the flying things keep off the sun
-// (their boxes a little smaller)
+// and the clouds (their boxes a little smaller)
 const GROUND = .04;
 export function standsWell(pl: ReturnType<typeof placesOf>, s: Spot, kind: string, x: number, y: number, w: number, h: number) {
   const k = .4, off = (b: Block) => x + w * k <= b.x0 || b.x1 <= x - w * k || y + h * k <= b.y0 || b.y1 <= y - h * k;
-  if (FLY.includes(kind)) return pl.sky.every(off);   // not over the sun
+  if (FLY.includes(kind)) return pl.sky.every(off);   // not over the sun or a cloud
   return kind === "antout" || (s.y > pl.ground && pl.trees.every(off));
 }
 // For the development tools: every scene's places, trees and ground line, square
