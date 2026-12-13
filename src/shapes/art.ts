@@ -1,4 +1,4 @@
-import { ANT_SVG, FOODS } from "../ants/art";
+import { ANT_SVG, FOODS, PEEK_SVG } from "../ants/art";
 import { BF_COLORS, type BfColor, WING_UP, butterflySVG, gardenFlowerSVG, standalone } from "../butterflies/art";
 import { LADYBUG_SVG, MUSHROOM_COLORS, mushroomSVG } from "../find/art";
 import { BEE_SVG, FLY_SVG, PETALS, flowerSVG } from "../flies/art";
@@ -35,6 +35,11 @@ export const SHAPE_ART: ShapeArt[] = [
   { id: "food3", looks: 1, svg: () => FOODS[3], lines: '<path d="M12 30A18 18 0 0 0 48 30"/>', dots: '<circle cx="25" cy="38" r="2.2"/><circle cx="35" cy="38" r="2.2"/>' },
   { id: "food4", looks: 1, svg: () => FOODS[4], dots: '<circle cx="22" cy="26" r="3"/><circle cx="36" cy="24" r="2.6"/><circle cx="38" cy="38" r="3"/><circle cx="24" cy="40" r="2.6"/>', lines: "" },
 ];
+// The ant climbing out of its hole, as in "What does the ant want?": only what shows above the hole's rim
+const OUT_SVG = PEEK_SVG.replace('viewBox="0 0 100 130"', 'viewBox="0 0 100 104"').replace(/(<svg[^>]*>)([\s\S]*)<\/svg>/,
+  '$1<defs><clipPath id="ao-cut"><path d="M-5 -5H105V88Q50 118 -5 88Z"/></clipPath></defs><g clip-path="url(#ao-cut)">$2</g></svg>');
+export const ANT_OUT: ShapeArt = { id: "antout", looks: 1, svg: () => OUT_SVG,
+  lines: '<path d="M42 74Q50 80 58 74"/>', dots: '<circle cx="39" cy="57" r="5"/><circle cx="61" cy="57" r="5"/>' };
 // Lines between petals, from the flower's middle outwards
 function rays(cx: number, cy: number, r0: number, r1: number) {
   return [30, 90, 150, 210, 270, 330].map(a => {

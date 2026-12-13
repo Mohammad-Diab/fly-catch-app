@@ -11,7 +11,7 @@ import { flat, night } from "../puzzle/look";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
 import { type Pic, svgImage, toPic } from "../render/sprites";
-import { FLOWERS, LOOKALIKES, SHAPES_ICO, SHAPE_ART, type ShapeArt, canvasSVG, featureSVG } from "./art";
+import { ANT_OUT, FLOWERS, LOOKALIKES, SHAPES_ICO, SHAPE_ART, type ShapeArt, canvasSVG, featureSVG } from "./art";
 import { drawOutline, drawPiece, drawRing } from "./draw";
 import { type Piece, makePiece } from "./look";
 import { SH, SHAPE_SCENES, type ShapeScene, WIDE, centreOn, sceneAt, seat, spotsOf } from "./scenes";
@@ -19,14 +19,14 @@ import { SH, SHAPE_SCENES, type ShapeScene, WIDE, centreOn, sceneAt, seat, spots
 // goal: the level's rounds; a round's star comes once every picture is in its outline. alike: pairs of look-alikes
 // shown together; sized: one kind twice, big and small and in two colours. Every flower kind (FLOWERS) counts as one
 // kind here: a round has one flower, or two only as the sized pair, never two of one size (so no look-alike pair of two
-// flowers)
-export interface ShapeLevel { goal: number; pairs: number; alike: number; sized: boolean }
+// flowers); emerge: in some games a round's ant may be the one climbing out of its hole
+export interface ShapeLevel { goal: number; pairs: number; alike: number; sized: boolean; emerge: boolean }
 export const SHAPE_LEVELS: ShapeLevel[] = [
-  { goal: 3, pairs: 2, alike: 0, sized: false },
-  { goal: 3, pairs: 3, alike: 0, sized: false },
-  { goal: 4, pairs: 3, alike: 1, sized: false },
-  { goal: 4, pairs: 4, alike: 1, sized: false },
-  { goal: 5, pairs: 4, alike: 1, sized: true },
+  { goal: 3, pairs: 2, alike: 0, sized: false, emerge: false },
+  { goal: 3, pairs: 3, alike: 0, sized: false, emerge: false },
+  { goal: 4, pairs: 3, alike: 1, sized: false, emerge: false },
+  { goal: 4, pairs: 4, alike: 1, sized: false, emerge: false },
+  { goal: 5, pairs: 4, alike: 1, sized: true, emerge: true },
 ];
 export const shapeLV = () => SHAPE_LEVELS[G.level];
 
@@ -40,8 +40,14 @@ const HINT = 10, HINT_AGAIN = 4, HINT_DUR = 1.6, BIG = 1.3, SMALL = .72, NEAR_T 
 // least TRAY_MIN pixels where there is room, never much bigger than its outline (TRAY_K); a big one is TRAY_BIG times Z.
 // Lifted, it takes its outline's size. VEIL: how much the scene is softened under the outlines while they wait, by day and night
 const U = 150, KIND: Record<string, number> = { flower: 1.1, daisy: 1.1 }, TRAY_MIN = 104, TRAY_K = 1, TRAY_BIG = 1.15, VEIL = [.2, .1];
+// The ant climbing out: in some games, in one or two rounds of a level with emerge set, if the round has an ant anyway
+const OUT_K = .93, OUT_A = aspectOf(ANT_OUT.svg(0)), CLIMB = .5;
+let outLeft = 0, forceLevel = -1;
+const outPlan = () => { const r = Math.random(); return r < .7 ? 1 : r < .75 ? 2 : 0; };
 const kindK = (id: string) => KIND[id] ?? (id.startsWith("food") ? .9 : 1);
-interface Pair { art: ShapeArt; look: number; sc: number; a: number; w: number; h: number; tw: number; th: number; piece: Piece | null; want: string }
+// out: the ant climbing out of its hole (its outline and its place are that; in the tray and held it is the whole ant,
+// hw across). w, h: its outline; tw, th: in the tray
+interface Pair { art: ShapeArt; look: number; sc: number; a: number; w: number; h: number; tw: number; th: number; hw: number; out: boolean; piece: Piece | null; outPiece: Piece | null; want: string }
 interface Item extends DragItem { pair: Pair; born: number; landAt: number; jx: number; jy: number; tilt: number }
 interface Slot extends DragTarget { pair: Pair; spot: string; doneAt: number; near: number }   // near: how lit it is under the picture held over it
 
@@ -79,11 +85,12 @@ export function initShapes() {
   document.querySelectorAll('[data-ico="shapes"]').forEach(e => { e.innerHTML = SHAPES_ICO; });
 }
 
-const aspect = (svg: string) => { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return m ? +m[1] / +m[2] : 1; };
+function aspectOf(svg: string) { const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return m ? +m[1] / +m[2] : 1; }
+const aspect = aspectOf;
 const boxOf = (a: number, L: number) => a >= 1 ? { w: L, h: L / a } : { w: L * a, h: L };
 // The scenes that have a place for every picture: not yet in this game, then used least, never the one just shown
-function hostFor(picked: [ShapeArt, number, number][]) {
-  const wants = picked.map(([art, sc, look]) => ({ kind: art.id, ...boxOf(aspect(art.svg(look)), U * kindK(art.id) * sc) }));
+function hostFor(picked: [ShapeArt, number, number][], out = -1) {
+  const wants = picked.map(([art, sc, look], k) => k === out ? { kind: "antout", ...boxOf(OUT_A, U * OUT_K) } : { kind: art.id, ...boxOf(aspect(art.svg(look)), U * kindK(art.id) * sc) });
   const all = SHAPE_SCENES.filter(s => s.id !== lastScene), fresh = all.filter(s => !played.has(s.id));
   for (const pool of [fresh, all]) {
     for (const { s } of pool.map(s => ({ s, due: (used.get(s.id) ?? 0) + Math.random() * .9 })).sort((a, b) => a.due - b.due)) {
@@ -118,9 +125,14 @@ function pickPairs() {
   }
   lastSet = [...ids].sort().join(); last = ids;
   ids.forEach(id => asked.set(id, (asked.get(id) ?? 0) + 1));
-  const h = host ?? { s: SHAPE_SCENES[0], ids: picked.map(() => "") };
+  let h = host ?? { s: SHAPE_SCENES[0], ids: picked.map(() => "") }, out = -1;
+  const ant = picked.findIndex(p => p[0].id === "ant");
+  if (host && ant >= 0 && outLeft > 0 && (L.emerge || forceLevel === G.level) && (forceLevel === G.level || Math.random() < .5 || G.caughtInLevel === L.goal - 1)) {
+    const o = hostFor(picked, ant);
+    if (o) { h = o; out = ant; outLeft--; }
+  }
   scene = h.s; mirror = mirrored.has(h.s.id) ? !mirrored.get(h.s.id) : Math.random() < .5; mirrored.set(h.s.id, mirror); lastScene = h.s.id; played.add(h.s.id); used.set(h.s.id, (used.get(h.s.id) ?? 0) + 1);
-  return picked.map(([art, sc, look], k) => ({ pair: { art, look, sc, a: aspect(art.svg(look)), w: 0, h: 0, tw: 0, th: 0, piece: null, want: "" } as Pair, spot: h.ids[k] }));
+  return picked.map(([art, sc, look], k) => ({ pair: { art, look, sc, a: aspect(art.svg(look)), w: 0, h: 0, tw: 0, th: 0, hw: 0, out: k === out, piece: null, outPiece: null, want: "" } as Pair, spot: h.ids[k] }));
 }
 
 const frameW = (B: number) => clamp(B * .028, 6, 16);
@@ -140,13 +152,13 @@ function layout() {
   rect = { x: Math.round((t.room.x + (t.room.w - w) / 2) * d) / d, y: Math.round((t.room.y + (t.room.h - H) / 2) * d) / d, w, h: H };
   trayZ = Z;
   for (const p of pairs) {
-    const o = boxOf(p.a, U * kindK(p.art.id) * p.sc * q), tb = boxOf(p.a, Z * (p.sc > 1 ? TRAY_BIG : p.sc));
-    p.w = o.w; p.h = o.h; p.tw = tb.w; p.th = tb.h;
+    const whole = boxOf(p.a, U * kindK(p.art.id) * p.sc * q), o = p.out ? boxOf(OUT_A, U * OUT_K * q) : whole, tb = boxOf(p.a, Z * (p.sc > 1 ? TRAY_BIG : p.sc));
+    p.w = o.w; p.h = o.h; p.tw = tb.w; p.th = tb.h; p.hw = whole.w;
   }
   items.forEach((i, k) => { Object.assign(i, looseAt(t, Z, lane, side, items.length, k, i.jx, i.jy)); i.r = Math.max(i.pair.tw, i.pair.th) / 2; });
   const spots = spotsOf(scene, wide);
   for (const s of slots) {
-    const sp = spots.find(o => o.id === s.spot) ?? spots[0], c = centreOn(sp, s.pair.art.id, s.pair.h / q);
+    const sp = spots.find(o => o.id === s.spot) ?? spots[0], c = centreOn(sp, s.pair.out ? "antout" : s.pair.art.id, s.pair.h / q);
     s.x = rect.x + (mirror ? wide - c.x : c.x) * q; s.y = rect.y + c.y * q; s.r = Math.max(s.pair.w, s.pair.h) / 2;
   }
   if (groundEl) groundEl.style.top = G.TOP_PAD * .55 + "px";
@@ -161,20 +173,23 @@ function layout() {
 function makePieces() {
   const d = stage.dpr;
   return Promise.all(pairs.map(p => {
-    const k = Math.max(p.w / p.tw, 1), px = Math.max(8, Math.round(p.tw * k * d)), py = Math.max(8, Math.round(p.th * k * d)), want = `${px}x${py}@${d}`;
+    const k = Math.max(p.hw / p.tw, 1), px = Math.max(8, Math.round(p.tw * k * d)), py = Math.max(8, Math.round(p.th * k * d)), want = `${px}x${py}@${d}`;
     if (p.want === want) return;
     p.want = want;
     const life = (p.art.life?.(p.look) ?? []).map(s => canvasSVG(p.art, p.look, s));
-    return makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {});
+    return Promise.all([
+      makePiece(canvasSVG(p.art, p.look), featureSVG(p.art), life, px, py, d).then(pc => { if (p.want === want) p.piece = pc; }, () => {}),
+      p.out ? makePiece(ANT_OUT.svg(0), featureSVG(ANT_OUT), [], Math.max(8, Math.round(p.w * d)), Math.max(8, Math.round(p.h * d)), d).then(pc => { if (p.want === want) p.outPiece = pc; }, () => {}) : null,
+    ]);
   }));
 }
 // The scene at the board's size, dimmed at night
 function makeLand() {
   if (!scene) return Promise.resolve();
-  const d = stage.dpr, BW = Math.round(rect.w * d), BH = Math.round(rect.h * d), dark = night(), w = `${scene.id}${mirror}${wide}:${BW}x${BH}${dark ? "n" : "d"}`, g = gen;
+  const d = stage.dpr, BW = Math.round(rect.w * d), BH = Math.round(rect.h * d), dark = night(), hole = pairs.some(p => p.out), w = `${scene.id}${mirror}${hole}${wide}:${BW}x${BH}${dark ? "n" : "d"}`, g = gen;
   if (w === landWant || BW < 8) return Promise.resolve();
   landWant = w;
-  return svgImage(sceneSVG(sceneAt(scene, wide), mirror, true, dark, wide, SH), BW, BH).then(i => toPic(flat(i, BW, BH))).then(pic => { if (landWant === w && g === gen) land = pic; }, () => {});
+  return svgImage(sceneSVG(sceneAt(scene, wide, hole), mirror, true, dark, wide, SH), BW, BH).then(i => toPic(flat(i, BW, BH))).then(pic => { if (landWant === w && g === gen) land = pic; }, () => {});
 }
 
 function newRound(wait: number) {
@@ -211,7 +226,7 @@ export function shapesStart() {
   frameEl = document.createElement("div"); frameEl.className = "puzframe";
   trayEl = makeTray();
   flora.append(groundEl, frameEl, trayEl);
-  clock = 0; later = []; played.clear(); mirrored.clear();
+  clock = 0; later = []; played.clear(); mirrored.clear(); outLeft = forceLevel >= 0 ? 9 : outPlan();
   board.on();
   newRound(.5);
 }
@@ -249,7 +264,7 @@ const fade = () => outAt >= 0 ? clamp(1 - (clock - outAt) / .35, 0, 1) : 1;
 function drawItem(x: CanvasRenderingContext2D, i: Item, p: DragPose) {
   const pc = i.pair.piece, age = clock - i.born, a = fade();
   if (!pc || age < 0 || a <= 0) return;
-  const home = !board.bound(i), P = i.pair, size = home ? P.tw + (P.w - P.tw) * p.lift : P.w;
+  const home = !board.bound(i), P = i.pair, size = home ? P.tw + (P.hw - P.tw) * p.lift : P.hw;
   let k = 1, y = p.y, frame;
   if (!calm.matches) {
     if (age < .45) k = keyframes(POP, age / .45, ease)[0];
@@ -261,10 +276,20 @@ function drawItem(x: CanvasRenderingContext2D, i: Item, p: DragPose) {
     }
     if (hint === P && !placed && board.held() !== i) y -= bump() * i.r * .3;
   }
+  const t = board.placed(i);
+  if (P.out && t && P.outPiece) { drawOut(x, P.outPiece, i, t, p.k * k, a); return; }
   const turn = home ? i.tilt * (1 - p.lift) : 0;   // turned in the tray, straight once lifted
   if (turn) { x.save(); x.translate(p.x, y); x.rotate(turn); x.translate(-p.x, -y); }
   drawPiece(x, pc, { x: p.x, y, k: p.k * k, lift: p.lift }, size, a, frame);
   if (turn) x.restore();
+}
+// In its place the ant turns into the one in the hole and climbs out of it: what is below the rim stays hidden
+function drawOut(x: CanvasRenderingContext2D, pc: Piece, i: Item, t: Slot, k: number, a: number) {
+  const P = i.pair, e = calm.matches ? 1 : ease(clamp((clock - i.landAt) / CLIMB, 0, 1)), rim = t.y + P.h / 2;
+  x.save();
+  x.beginPath(); x.rect(t.x - P.w, rim - P.h * 2, P.w * 2, P.h * 2); x.clip();
+  drawPiece(x, pc, { x: t.x, y: t.y + (1 - e) * P.h * .85, k, lift: 0 }, P.w, a);
+  x.restore();
 }
 // The scene, a little veiled while outlines wait in it and clear once all are filled; the outlines on it, under every
 // picture; a filled one fades to half, and away with the veil
@@ -280,7 +305,7 @@ export function drawShapes(x: CanvasRenderingContext2D) {
   }
   x.globalAlpha = 1;
   for (const t of board.targets) {
-    const pc = t.pair.piece;
+    const pc = t.pair.out ? t.pair.outPiece : t.pair.piece;
     if (!pc) continue;
     let k = 1, a = a0;
     if (t.doneAt >= 0) a *= (1 - .5 * clamp((clock - t.doneAt) / .4, 0, 1)) * (doneAt >= 0 ? 1 - clamp((clock - doneAt) / .5, 0, 1) : 1);
@@ -325,17 +350,35 @@ export const shapesInfo = () => ({
   level: G.level, round: G.caughtInLevel, phase, kb, idle, hint: hint ? pairs.indexOf(hint) : -1, scene: scene?.id ?? null, mirror, wide, board: rect, ready: !!land,
   held: board.held()?.key ?? null, selI: selI?.key ?? null, selT: selT?.key ?? null,
   tray: trayBox(trayEl), cell: trayZ,
-  items: board.items.map(i => ({ key: i.key, kind: i.pair.art.id, look: i.pair.look, sc: i.pair.sc, x: i.x, y: i.y, r: i.r, w: i.pair.tw, h: i.pair.th, ow: i.pair.w, oh: i.pair.h, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
-  targets: board.targets.map(t => ({ key: t.key, kind: t.pair.art.id, spot: t.spot, x: t.x, y: t.y, r: t.r, w: t.pair.w, h: t.pair.h })),
+  items: board.items.map(i => ({ key: i.key, kind: i.pair.art.id, out: i.pair.out, look: i.pair.look, sc: i.pair.sc, x: i.x, y: i.y, r: i.r, w: i.pair.tw, h: i.pair.th, ow: i.pair.w, oh: i.pair.h, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
+  targets: board.targets.map(t => ({ key: t.key, kind: t.pair.art.id, out: t.pair.out, spot: t.spot, x: t.x, y: t.y, r: t.r, w: t.pair.w, h: t.pair.h })),
 });
-// n rounds picked one after another at a level, as a game would, leaving the game as it was
-export function shapesSample(level: number, n: number) {
-  const keep = { level: G.level, asked: new Map(asked), used: new Map(used), played: new Set(played), mirrored: new Map(mirrored), last, lastSet, lastScene, scene, mirror };
-  const out: { kinds: string[]; scene: string; mirror: boolean; spots: string[] }[] = [];
-  G.level = level;
-  for (let i = 0; i < n; i++) { const r = pickPairs(); out.push({ kinds: r.map(o => o.pair.art.id + (o.pair.sc === 1 ? "" : o.pair.sc > 1 ? "+" : "-")), scene: scene!.id, mirror, spots: r.map(o => o.spot) }); }
-  G.level = keep.level; asked.clear(); keep.asked.forEach((v, k) => asked.set(k, v)); used.clear(); keep.used.forEach((v, k) => used.set(k, v));
-  played.clear(); keep.played.forEach(v => played.add(v)); mirrored.clear(); keep.mirrored.forEach((v, k) => mirrored.set(k, v));
-  ({ last, lastSet, lastScene, scene, mirror } = keep);
-  return out;
+// For the development tools: what fn does to the picking, undone afterwards
+function keeping<T>(fn: () => T): T {
+  const keep = { level: G.level, round: G.caughtInLevel, asked: new Map(asked), used: new Map(used), played: new Set(played), mirrored: new Map(mirrored), last, lastSet, lastScene, scene, mirror, outLeft };
+  try { return fn(); } finally {
+    G.level = keep.level; G.caughtInLevel = keep.round; asked.clear(); keep.asked.forEach((v, k) => asked.set(k, v)); used.clear(); keep.used.forEach((v, k) => used.set(k, v));
+    played.clear(); keep.played.forEach(v => played.add(v)); mirrored.clear(); keep.mirrored.forEach((v, k) => mirrored.set(k, v));
+    ({ last, lastSet, lastScene, scene, mirror, outLeft } = keep);
+  }
 }
+// n rounds picked one after another at a level, as a game would
+export const shapesSample = (level: number, n: number) => keeping(() => {
+  G.level = level; outLeft = 0;
+  return Array.from({ length: n }, () => { const r = pickPairs(); return { kinds: r.map(o => o.pair.art.id + (o.pair.sc === 1 ? "" : o.pair.sc > 1 ? "+" : "-")), scene: scene!.id, mirror, spots: r.map(o => o.spot) }; });
+});
+// games times the rounds of a level as a new game would have them: how many games show the ant climbing out 0, 1 or 2 times
+// (asIf: as if the level had emerge set)
+export const shapesOutCheck = (level: number, games: number, asIf = false) => keeping(() => {
+  const seen = [0, 0, 0], plans = [0, 0, 0], L = SHAPE_LEVELS[level], was = L.emerge;
+  L.emerge ||= asIf;
+  for (let g = 0; g < games; g++) {
+    outLeft = outPlan(); plans[outLeft]++; G.level = level; let n = 0;
+    for (let r = 0; r < L.goal; r++) { G.caughtInLevel = r; if (pickPairs().some(o => o.pair.out)) n++; }
+    seen[n]++;
+  }
+  L.emerge = was;
+  return { plans, seen };
+});
+// Forces the ant climbing out in every round of a level that has an ant (-1: as the game decides)
+export function shapesForceOut(level: number) { forceLevel = level; outLeft = level >= 0 ? 9 : outPlan(); }

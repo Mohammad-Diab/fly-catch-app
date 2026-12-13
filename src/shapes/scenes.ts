@@ -5,14 +5,17 @@ import { shuffle } from "../game/utils";
 // "Put it in its place": the little landscapes the outlines sit in, painted from the Search parts like the pictures of
 // "Build the picture". Each part offers the places that suit it (a mushroom by a stump, food on a cloth, a flower in a gap
 // of the bed, a ladybug on a leaf or a log); air: where a butterfly, a bee or a fly hovers over the flowers; more: other
-// places on the ground (an ant by its hill). Scene units: SH high and from SH (square) to SH * WIDE wide; u, v: shares of
+// places on the ground (an ant by its hill); hole: where an ant's hill is (u, v its middle), with the ant climbing out
+// of it; always: painted in every round, else only in a round with that ant. Scene units: SH high and from SH (square) to SH * WIDE wide; u, v: shares of
 // the width and height, sizes shares of SH, so a wider scene only spreads its parts apart
 
 export const SH = 600, WIDE = 1.35;
 export interface ShapeScene {
   id: string; horizon: number; paint(p: Pic): void;
-  sky: [Kind, number, number, number][]; air: [number, number][]; more?: [number, number, Fit[]][];
+  sky: [Kind, number, number, number][]; air: [number, number][]; more?: [number, number, Fit[]][]; hole?: [number, number, boolean?];
 }
+// The hill, HILL of SH across (half as high); the ant climbing out stands RIM below its middle
+const HILL = .44, RIM = -.013, HILL_KIND: Kind = "hill";
 // A place for a picture: x, y its middle (in the air) or where it stands (foot)
 export interface Spot { id: string; x: number; y: number; fits: string[]; foot: boolean }
 
@@ -32,7 +35,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bush(p, "bu", .88, .64, .12);
     bed(p, "b", .02, .98, .9, .04, 3, true);
     rock(p, "r", .56, .72, .07);
-  }, sky: [["sun", .9, .09, .12], ["cloud", .5, .07, .15]], air: [[.3, .26], [.62, .3], [.84, .42], [.42, .5]] },
+  }, sky: [["sun", .9, .09, .12], ["cloud", .5, .07, .15]], air: [[.3, .26], [.62, .3], [.84, .42], [.42, .5]], hole: [.32, .74] },
 
   { id: "picnic", horizon: .4, paint(p) {
     ground(p, .43);
@@ -50,7 +53,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     log(p, "l", .34, .9, .46);
     stump(p, "s", .8, .86, .1);
     p.back += toadstool(p.X(.66), p.Y(.66), 18);
-  }, sky: [["cloud", .5, .07, .15]], air: [[.3, .28], [.6, .24], [.74, .44], [.42, .48]] },
+  }, sky: [["cloud", .5, .07, .15]], air: [[.3, .28], [.6, .24], [.74, .44], [.42, .48]], hole: [.62, .78] },
 
   { id: "anthill", horizon: .42, paint(p) {
     ground(p, .45);
@@ -58,7 +61,7 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bush(p, "bu", .08, .6, .12);
     bed(p, "b", .02, .6, .97, .036, 1, true);
     rock(p, "r", .78, .93, .07);
-  }, sky: [["sun", .1, .09, .12], ["cloud", .6, .07, .15], ["hill", .48, .68, .52]], air: AIR,
+  }, sky: [["sun", .1, .09, .12], ["cloud", .6, .07, .15]], air: AIR, hole: [.48, .68, true],
   more: [[.2, .8, ["bug", "food"]], [.76, .76, ["bug", "food"]], [.36, .95, ["food", "bug"]], [.6, .95, ["food", "bug"]]] },
 
   { id: "pond", horizon: .4, paint(p) {
@@ -104,12 +107,14 @@ export const SHAPE_SCENES: ShapeScene[] = [
     bed(p, "a", 0, .7, .66, .032, 2, false);
     bed(p, "c", .02, .98, .93, .04, 2, true);
     p.back += toadstool(p.X(.84), p.Y(.72), 16);
-  }, sky: [["sun", .1, .09, .12], ["cloud", .5, .07, .15]], air: AIR },
+  }, sky: [["sun", .1, .09, .12], ["cloud", .5, .07, .15]], air: AIR, hole: [.42, .8] },
 ];
 
-// The scene as "Build the picture" paints it, W units wide
-export function sceneAt(sc: ShapeScene, W: number): Scene {
-  return { id: sc.id, horizon: sc.horizon, paint: sc.paint, props: sc.sky.map(([k, u, v, s]): Prop => ({ k, x: u * W, y: v * SH, s: s * SH })) };
+// The scene as "Build the picture" paints it, W units wide; hole: with its ant's hill
+export function sceneAt(sc: ShapeScene, W: number, hole = false): Scene {
+  const props = sc.sky.map(([k, u, v, s]): Prop => ({ k, x: u * W, y: v * SH, s: s * SH })), h = sc.hole;
+  if (h && (hole || h[2])) props.push({ k: HILL_KIND, x: h[0] * W, y: h[1] * SH, s: HILL * SH });
+  return { id: sc.id, horizon: sc.horizon, paint: sc.paint, props };
 }
 // Its places at width W, unmirrored
 export function spotsOf(sc: ShapeScene, W: number): Spot[] {
@@ -117,11 +122,12 @@ export function spotsOf(sc: ShapeScene, W: number): Spot[] {
   for (const s of p.spots) if (!NOT.test(s.id)) out.push({ id: s.id, x: s.x, y: s.y + s.size * p.k / 2, fits: s.id.includes("Pad") ? ["ladybug"] : [...new Set(s.fits.flatMap(f => FITS[f]))], foot: true });   // no ant on the water
   sc.air.forEach(([u, v], i) => out.push({ id: "air" + i, x: u * W, y: v * SH, fits: FLY, foot: false }));
   sc.more?.forEach(([u, v, f], i) => out.push({ id: "more" + i, x: u * W, y: v * SH, fits: [...new Set(f.flatMap(x => FITS[x]))], foot: true }));
+  if (sc.hole) out.push({ id: "hole", x: sc.hole[0] * W, y: (sc.hole[1] + RIM) * SH, fits: ["antout"], foot: true });
   return out;
 }
 
 // How far down its box a thing stands
-const STAND: Record<string, number> = { mushroom: .42, ant: .4, ladybug: .4, flower: .48, daisy: .48 };
+const STAND: Record<string, number> = { mushroom: .42, ant: .4, ladybug: .4, flower: .48, daisy: .48, antout: .5 };
 const stand = (kind: string) => STAND[kind] ?? (kind.startsWith("food") ? .36 : 0);
 // A picture's middle on a spot; h: its height in scene units
 export const centreOn = (s: Spot, kind: string, h: number) => ({ x: s.x, y: s.foot ? s.y - h * stand(kind) : s.y });
@@ -130,12 +136,20 @@ export interface Want { kind: string; w: number; h: number }
 // A spot for each want, by id: where it fits, inside the scene and clear of the others (their boxes, a little smaller,
 // don't touch). Tried on the square scene, the narrowest, so it holds at every width. null: no way
 export function seat(sc: ShapeScene, wants: Want[]): string[] | null {
-  const spots = spotsOf(sc, SH), M = 6, K = .45;
-  const boxes = wants.map(w => shuffle(spots.filter(s => s.fits.includes(w.kind)).map(s => ({ s, ...centreOn(s, w.kind, w.h) }))
-    .filter(c => c.x - w.w / 2 > M && c.x + w.w / 2 < SH - M && c.y - w.h / 2 > M && c.y + w.h / 2 < SH - M)));
+  const spots = spotsOf(sc, SH), M = 6, K = .45, HW = HILL * SH, HH = HW / 2;
+  // Its box, a little smaller; the ant climbing out keeps its hill clear too
+  const area = (i: number, c: { s: Spot; x: number; y: number }, k = K) => {
+    const w = wants[i], hill = w.kind === "antout", rx = Math.max(w.w * k, hill ? HW * k : 0);
+    return { x0: c.x - rx, x1: c.x + rx, y0: c.y - w.h * k, y1: hill ? Math.max(c.y + w.h * k, c.s.y + HH * k) : c.y + w.h * k };
+  };
+  const boxes = wants.map((w, i) => shuffle(spots.filter(s => s.fits.includes(w.kind)).map(s => ({ s, ...centreOn(s, w.kind, w.h) }))
+    .filter(c => { const b = area(i, c, .5); return b.x0 > M && b.x1 < SH - M && b.y0 > M && b.y1 < SH - M; })));
   const order = wants.map((_, i) => i).sort((a, b) => boxes[a].length - boxes[b].length), got: ({ s: Spot; x: number; y: number } | null)[] = wants.map(() => null);
-  const clear = (i: number, c: { x: number; y: number }) => got.every((g, j) => !g ||
-    Math.abs(g.x - c.x) > (wants[i].w + wants[j].w) * K || Math.abs(g.y - c.y) > (wants[i].h + wants[j].h) * K);
+  const clear = (i: number, c: { s: Spot; x: number; y: number }) => got.every((g, j) => {
+    if (!g) return true;
+    const a = area(i, c), b = area(j, g);
+    return a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+  });
   const go = (n: number): boolean => {
     if (n === order.length) return true;
     const i = order[n];
