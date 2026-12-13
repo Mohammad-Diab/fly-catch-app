@@ -15,7 +15,7 @@ import { drawBox, drawPiece } from "./draw";
 import { type Board, makeBoard, night, pieceGeo } from "./look";
 import { SCENES } from "./scenes";
 
-// Each level is three rounds, one picture each; its star comes once every piece is in its place.
+// goal: the level's rounds, one picture each; its star comes once every piece is in its place.
 // rows: how the picture is cut, the number of pieces in each row from the top (rows of equal height, pieces in a row of
 // equal width), every piece with jigsaw knobs; guide: how strongly the picture shows on the board under the pieces (0 only
 // the lines of the cut); wrong: a piece dropped on another piece's empty place is a mistake.
@@ -25,9 +25,9 @@ export interface PuzzleLevel { goal: number; rows: number[]; guide: number; wron
 export const PUZZLE_LEVELS: PuzzleLevel[] = [
   { goal: 3, rows: [2], guide: .32, wrong: true },
   { goal: 3, rows: [3], guide: .32, wrong: true },
-  { goal: 3, rows: [2, 2], guide: .32, wrong: true },
-  { goal: 3, rows: [2, 3], guide: .32, wrong: true },
-  { goal: 3, rows: [3, 3], guide: .26, wrong: true },
+  { goal: 4, rows: [2, 2], guide: .32, wrong: true },
+  { goal: 4, rows: [2, 3], guide: .32, wrong: true },
+  { goal: 5, rows: [3, 3], guide: .26, wrong: true },
 ];
 const count = (L: PuzzleLevel) => L.rows.reduce((a, b) => a + b, 0);
 export const puzzleLV = () => PUZZLE_LEVELS[G.level];

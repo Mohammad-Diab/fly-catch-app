@@ -216,4 +216,75 @@ export const SCENES: Scene[] = [
     P("sun", .3, .14, .16), P("cloud", .74, .13, .2), P("butterfly", .3, .36, .12, { look: 2 }), P("fly", .64, .66, .08),
     P("mushroom", .4, .9, .11, { look: 0 }), P("ladybug", .9, .55, .06, { rot: 30 }), P("ant", .16, .76, .09), P("daisy", .74, .58, .14, { look: 3 }),
   ] },
+  { id: "rainbow", horizon: .44, paint(p) {
+    p.back += rainbow(p.X(.5), p.Y(.5), p.k * .5);
+    ground(p, .47, "#7CC96F", "#70BE64");
+    pond(p, "p", .3, .87, .11, .045, 0);
+    bush(p, "bu", .88, .62, .1);
+    bed(p, "b", .45, 1, .95, .036, 0, true);
+    lawn(p, "l", [[.1, .7], [.66, .66]]);
+  }, props: [
+    P("cloud", .13, .14, .2), P("cloud", .87, .26, .18), P("sun", .9, .09, .13), P("butterfly", .36, .36, .12, { look: 1 }),
+    P("butterfly", .62, .3, .11, { look: 2 }), P("mushroom", .1, .88, .1, { look: 0 }), P("mushroom", .56, .82, .1, { look: 3 }),
+    P("ladybug", .88, .55, .06, { rot: 20 }), P("daisy", .46, .7, .14, { look: 0 }),
+  ] },
+
+  { id: "lilies", horizon: .4, paint(p) {
+    ground(p, .43, "#7CC96F", "#70BE64");
+    tree(p, "t", .1, .62, .2, 3, SOFT);
+    pond(p, "p", .55, .77, .3, .17, 4);
+    rock(p, "r", .92, .64, .05);
+    bed(p, "b", .22, .6, .52, .03, 0, false);
+    lawn(p, "l", [[.93, .96]]);
+  }, props: [
+    P("sun", .86, .14, .16), P("cloud", .42, .12, .2), P("ladybug", .655, .75, .055, { rot: -20 }), P("ladybug", .49, .79, .05, { rot: 35 }),
+    P("fly", .4, .56, .08), P("butterfly", .3, .32, .12, { look: 2 }), P("daisy", .16, .88, .15, { look: 1 }), P("mushroom", .22, .75, .09, { look: 4 }),
+    P("bee", .72, .34, .09),
+  ] },
+
+  { id: "path", horizon: .42, paint(p) {
+    ground(p, .45);
+    fence(p, "f", -.02, .4, .57);
+    fence(p, "g", .62, 1.02, .57);
+    tree(p, "t", .9, .6, .16, 2);
+    steps(p, "s", [[.5, .67], [.45, .77], [.52, .87], [.46, .97]]);
+    rows(p, "ra", .04, .38, .8, 4);
+    rows(p, "rb", .62, .96, .82, 4);
+  }, props: [
+    P("sun", .12, .13, .16), P("cloud", .58, .12, .2), P("ant", .57, .74, .08, { flip: true }), P("food", .42, .91, .065, { look: 2 }),
+    P("butterfly", .3, .34, .12, { look: 0 }), P("bee", .72, .36, .09), P("ladybug", .2, .73, .05, { rot: 15 }), P("mushroom", .06, .93, .09, { look: 2 }),
+    P("daisy", .94, .9, .13, { look: 3 }),
+  ] },
+
+  { id: "hive", horizon: .43, paint(p) {
+    ground(p, .46);
+    bush(p, "bu", .06, .62, .1);
+    tree(p, "t", .9, .62, .18, 2);
+    stump(p, "s", .3, .8, .08);
+    p.back += skep(p.X(.3), p.Y(.8) - p.k * .064, p.k * .1);
+    bed(p, "b", .45, 1, .84, .04, 0, true);
+    bed(p, "c", 0, .55, .98, .036, 0, true);
+  }, props: [
+    P("sun", .62, .12, .16), P("cloud", .2, .12, .2), P("bee", .43, .56, .09), P("bee", .55, .38, .085, { flip: true }),
+    P("bee", .17, .44, .08), P("flower", .66, .8, .16, { look: 3 }), P("flower", .84, .86, .15, { look: 1 }),
+    P("butterfly", .76, .32, .12, { look: 0 }), P("daisy", .52, .9, .13, { look: 2 }),
+  ] },
 ];
+
+// After the rain: a rainbow behind the hills, centred at (x, y)
+function rainbow(x: number, y: number, r: number) {
+  return ["#FF8A80", "#FFB74D", "#FFE57F", "#A5D6A7", "#81D4FA", "#B39DDB"].map((c, i) => {
+    const q = r - i * r * .045;
+    return `<path d="M${(x - q).toFixed(1)} ${y.toFixed(1)}A${q.toFixed(1)} ${q.toFixed(1)} 0 0 1 ${(x + q).toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${c}" stroke-width="${(r * .046).toFixed(1)}" opacity=".85"/>`;
+  }).join("");
+}
+// A straw beehive standing on (x, bottom), w wide
+function skep(x: number, y: number, w: number) {
+  const h = w * .9, bands = [.2, .42, .62, .8].map(t => {
+    const by = y - h * t, bw = w * .5 * Math.sqrt(1 - t * t * .9);
+    return `<path d="M${(x - bw).toFixed(1)} ${by.toFixed(1)}Q${x.toFixed(1)} ${(by + h * .06).toFixed(1)} ${(x + bw).toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="#B57A2A" stroke-width="${(w * .035).toFixed(1)}" stroke-linecap="round"/>`;
+  }).join("");
+  return `<path d="M${(x - w * .5).toFixed(1)} ${y.toFixed(1)}Q${(x - w * .55).toFixed(1)} ${(y - h * 1.05).toFixed(1)} ${x.toFixed(1)} ${(y - h).toFixed(1)}Q${(x + w * .55).toFixed(1)} ${(y - h * 1.05).toFixed(1)} ${(x + w * .5).toFixed(1)} ${y.toFixed(1)}Z" fill="#F2C35B" stroke="#9C6331" stroke-width="${(w * .04).toFixed(1)}" stroke-linejoin="round"/>` +
+    bands + `<ellipse cx="${x.toFixed(1)}" cy="${(y - h * .12).toFixed(1)}" rx="${(w * .12).toFixed(1)}" ry="${(w * .08).toFixed(1)}" fill="#5A3A14"/>` +
+    `<path d="M${(x - w * .3).toFixed(1)} ${(y - h * .72).toFixed(1)}Q${(x - w * .2).toFixed(1)} ${(y - h * .86).toFixed(1)} ${(x - w * .05).toFixed(1)} ${(y - h * .9).toFixed(1)}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="${(w * .04).toFixed(1)}" stroke-linecap="round"/>`;
+}

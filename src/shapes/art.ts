@@ -49,6 +49,8 @@ export function featureSVG(a: ShapeArt) {
 }
 export const canvasSVG = (a: ShapeArt, look: number, svg = a.svg(look)) => a.defs ? standalone(svg, a.defs(look)) : svg;
 
+// The flower kinds: one kind where a round's pictures are chosen
+export const FLOWERS = ["flower", "daisy"];
 // Pairs whose outlines are easy to mix up; the first two levels never show both of a pair. last: only in the last level
 export const LOOKALIKES: { ids: [string, string]; last?: boolean }[] = [
   { ids: ["fly", "bee"] }, { ids: ["flower", "daisy"] }, { ids: ["food0", "food1"] }, { ids: ["food4", "ladybug"], last: true },

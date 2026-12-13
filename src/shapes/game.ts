@@ -11,20 +11,22 @@ import { flat, night } from "../puzzle/look";
 import { ease, easeInOut, keyframes } from "../render/ease";
 import { calm } from "../render/motion";
 import { type Pic, svgImage, toPic } from "../render/sprites";
-import { LOOKALIKES, SHAPES_ICO, SHAPE_ART, type ShapeArt, canvasSVG, featureSVG } from "./art";
+import { FLOWERS, LOOKALIKES, SHAPES_ICO, SHAPE_ART, type ShapeArt, canvasSVG, featureSVG } from "./art";
 import { drawOutline, drawPiece, drawRing } from "./draw";
 import { type Piece, makePiece } from "./look";
 import { SH, SHAPE_SCENES, type ShapeScene, WIDE, centreOn, sceneAt, seat, spotsOf } from "./scenes";
 
-// Each level is three rounds; a round's star comes once every picture is in its outline. alike: pairs of look-alikes
-// shown together; sized: one kind twice, big and small and in two colours
+// goal: the level's rounds; a round's star comes once every picture is in its outline. alike: pairs of look-alikes
+// shown together; sized: one kind twice, big and small and in two colours. Every flower kind (FLOWERS) counts as one
+// kind here: a round has one flower, or two only as the sized pair, never two of one size (so no look-alike pair of two
+// flowers)
 export interface ShapeLevel { goal: number; pairs: number; alike: number; sized: boolean }
 export const SHAPE_LEVELS: ShapeLevel[] = [
   { goal: 3, pairs: 2, alike: 0, sized: false },
   { goal: 3, pairs: 3, alike: 0, sized: false },
-  { goal: 3, pairs: 3, alike: 1, sized: false },
-  { goal: 3, pairs: 4, alike: 1, sized: false },
-  { goal: 3, pairs: 4, alike: 1, sized: true },
+  { goal: 4, pairs: 3, alike: 1, sized: false },
+  { goal: 4, pairs: 4, alike: 1, sized: false },
+  { goal: 5, pairs: 4, alike: 1, sized: true },
 ];
 export const shapeLV = () => SHAPE_LEVELS[G.level];
 
@@ -52,6 +54,7 @@ let idle = 0, nextHint = HINT, hint: Pair | null = null, hintAt = -1;
 let kb = false, picking = false, selI: Item | null = null, selT: Slot | null = null;
 const asked = new Map<string, number>(), used = new Map<string, number>(), played = new Set<string>();
 let last = new Set<string>(), lastSet = "", lastScene = "";
+const mirrored = new Map<string, boolean>();   // how each scene was shown last: shown again, it comes the other way round
 const after = (sec: number, fn: () => void) => later.push({ at: clock + sec, fn });   // game time, so it waits while paused
 
 const board = dragBoard<Item, Slot>({
@@ -99,14 +102,15 @@ function pickPairs() {
     const d = (id: string) => due.get(id)!;
     picked = []; ids = new Set();
     const add = (id: string, sc = 1, look = Math.floor(Math.random() * byId(id).looks)) => { ids.add(id); picked.push([byId(id), sc, look]); };
-    LOOKALIKES.filter(g => !g.last || last5).map(g => g.ids).sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
+    const fl = (id: string) => FLOWERS.includes(id), flowerIn = () => picked.some(p => fl(p[0].id));
+    LOOKALIKES.filter(g => (!g.last || last5) && g.ids.filter(fl).length < 2).map(g => g.ids).sort((a, b) => d(a[0]) + d(a[1]) - d(b[0]) - d(b[1])).slice(0, L.alike).forEach(g => g.forEach(id => add(id)));
     if (L.sized) {   // never the same picture in two sizes: big and small differ in colour too
-      const a = SHAPE_ART.filter(o => o.pair && !ids.has(o.id)).sort((p, q) => d(p.id) - d(q.id))[0], [lb, ls] = shuffle([...a.pair!]);
+      const a = SHAPE_ART.filter(o => o.pair && !ids.has(o.id) && !(fl(o.id) && flowerIn())).sort((p, q) => d(p.id) - d(q.id))[0], [lb, ls] = shuffle([...a.pair!]);
       add(a.id, BIG, lb); add(a.id, SMALL, ls);
     }
     for (const a of [...SHAPE_ART].sort((a, b) => d(a.id) - d(b.id))) {
       if (picked.length >= L.pairs) break;
-      if (!ids.has(a.id) && !twin(a.id)?.some(o => ids.has(o))) add(a.id);
+      if (!ids.has(a.id) && !twin(a.id)?.some(o => ids.has(o)) && !(fl(a.id) && flowerIn())) add(a.id);
     }
     if (tries < 11 && [...ids].sort().join() === lastSet) continue;
     host = hostFor(picked);
@@ -115,7 +119,7 @@ function pickPairs() {
   lastSet = [...ids].sort().join(); last = ids;
   ids.forEach(id => asked.set(id, (asked.get(id) ?? 0) + 1));
   const h = host ?? { s: SHAPE_SCENES[0], ids: picked.map(() => "") };
-  scene = h.s; mirror = Math.random() < .5; lastScene = h.s.id; played.add(h.s.id); used.set(h.s.id, (used.get(h.s.id) ?? 0) + 1);
+  scene = h.s; mirror = mirrored.has(h.s.id) ? !mirrored.get(h.s.id) : Math.random() < .5; mirrored.set(h.s.id, mirror); lastScene = h.s.id; played.add(h.s.id); used.set(h.s.id, (used.get(h.s.id) ?? 0) + 1);
   return picked.map(([art, sc, look], k) => ({ pair: { art, look, sc, a: aspect(art.svg(look)), w: 0, h: 0, tw: 0, th: 0, piece: null, want: "" } as Pair, spot: h.ids[k] }));
 }
 
@@ -207,7 +211,7 @@ export function shapesStart() {
   frameEl = document.createElement("div"); frameEl.className = "puzframe";
   trayEl = makeTray();
   flora.append(groundEl, frameEl, trayEl);
-  clock = 0; later = []; played.clear();
+  clock = 0; later = []; played.clear(); mirrored.clear();
   board.on();
   newRound(.5);
 }
@@ -324,3 +328,14 @@ export const shapesInfo = () => ({
   items: board.items.map(i => ({ key: i.key, kind: i.pair.art.id, look: i.pair.look, sc: i.pair.sc, x: i.x, y: i.y, r: i.r, w: i.pair.tw, h: i.pair.th, ow: i.pair.w, oh: i.pair.h, placed: board.placed(i)?.key ?? null, pose: board.pose(i) })),
   targets: board.targets.map(t => ({ key: t.key, kind: t.pair.art.id, spot: t.spot, x: t.x, y: t.y, r: t.r, w: t.pair.w, h: t.pair.h })),
 });
+// n rounds picked one after another at a level, as a game would, leaving the game as it was
+export function shapesSample(level: number, n: number) {
+  const keep = { level: G.level, asked: new Map(asked), used: new Map(used), played: new Set(played), mirrored: new Map(mirrored), last, lastSet, lastScene, scene, mirror };
+  const out: { kinds: string[]; scene: string; mirror: boolean; spots: string[] }[] = [];
+  G.level = level;
+  for (let i = 0; i < n; i++) { const r = pickPairs(); out.push({ kinds: r.map(o => o.pair.art.id + (o.pair.sc === 1 ? "" : o.pair.sc > 1 ? "+" : "-")), scene: scene!.id, mirror, spots: r.map(o => o.spot) }); }
+  G.level = keep.level; asked.clear(); keep.asked.forEach((v, k) => asked.set(k, v)); used.clear(); keep.used.forEach((v, k) => used.set(k, v));
+  played.clear(); keep.played.forEach(v => played.add(v)); mirrored.clear(); keep.mirrored.forEach((v, k) => mirrored.set(k, v));
+  ({ last, lastSet, lastScene, scene, mirror } = keep);
+  return out;
+}

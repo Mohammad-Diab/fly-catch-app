@@ -15,7 +15,7 @@ import { G } from "./game/state";
 import { fillIcons, initMenu } from "./menu/sections";
 import { initSky } from "./render/sky";
 import { initPuzzle, puzzleInfo } from "./puzzle/game";
-import { initShapes, shapesInfo } from "./shapes/game";
+import { initShapes, shapesInfo, shapesSample } from "./shapes/game";
 import { initCards } from "./ui/cards";
 import { initInstall } from "./ui/install";
 import { initNews } from "./ui/news";
@@ -33,7 +33,7 @@ const VERSION = "2.0.0";
 window.GAME_VERSION = VERSION;
 console.info("Fly Catcher v" + VERSION);
 // Development only: bump BUILD here and --build in style.css on every change, so a stale file shows its old number
-const BUILD = 139;
+const BUILD = 140;
 const css = getComputedStyle(document.documentElement).getPropertyValue("--build").trim();
 const dev = location.protocol === "file:" || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);   // this computer or the home network
 document.querySelectorAll(".ver").forEach(e => { e.textContent = "v" + VERSION + (dev ? ` · js ${BUILD} · css ${css || "?"}` : ""); });
@@ -58,7 +58,7 @@ initKeys();
 initSettings();
 langReady.then(applyLang);
 initSky();
-if (dev) window.__fc = { flies: () => G.flies, bugs: () => G.bugs, ants: () => G.ants, foods: () => G.foods, find: () => G.findThings, decos: () => G.findDecos, shapes: shapesInfo, puzzle: puzzleInfo, glass, stage };
+if (dev) window.__fc = { flies: () => G.flies, bugs: () => G.bugs, ants: () => G.ants, foods: () => G.foods, find: () => G.findThings, decos: () => G.findDecos, shapes: shapesInfo, shapeSample: shapesSample, puzzle: puzzleInfo, glass, stage };
 startLoop();
 watchHidden();
 initCards();
