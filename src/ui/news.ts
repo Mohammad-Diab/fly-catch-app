@@ -9,6 +9,8 @@ import { sfx } from "../game/sound";
 import { G, type Mode } from "../game/state";
 import { BULB_ICO, HAND_ICO, NET_SVG, STAR_SVG, TIMER_ICO, TROPHY_SVG } from "../game/svg";
 import { $, newer } from "../game/utils";
+import { PUZZLE_ICO, pieceSVG } from "../puzzle/art";
+import { SHAPES_ICO } from "../shapes/art";
 import { calm } from "../render/motion";
 import { overflows } from "./cards";
 import { holdButton } from "./hold";
@@ -36,6 +38,10 @@ const art = {
   btn: (ico: string, cls: string) => `<span class="nbtn ${cls}">${ico}</span>`,
 };
 const NEWS = [
+  { v: "2.1.0", k: "puzzleBtn", bg: "meadow", play: "puzzle", snd: () => sfx.snap(),
+    art: [[PUZZLE_ICO.replace(/pzi-/g, "pzn-"), 44, 52, 36], [pieceSVG("news"), 76, 34, 18, "bob"]] },
+  { v: "2.1.0", k: "shapeBtn", bg: "meadow", play: "shapes", snd: () => sfx.snap(),
+    art: [[SHAPES_ICO, 50, 52, 36, "pulse"]] },
   { v: "2.0.0", k: "news2000a", bg: "meadow", play: "find", snd: () => sfx.caught(),
     art: [[mushroomSVG(MUSHROOM_COLORS[0]), 26, 64, 18], [LADYBUG_SVG, 54, 56, 18, "pulse"], [gardenFlowerSVG(BF_COLORS[2], 0), 80, 60, 16]] },
   { v: "2.0.0", k: "news2000b", bg: "soil", play: "antPick", snd: () => sfx.antPeek(),

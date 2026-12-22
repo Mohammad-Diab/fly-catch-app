@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 · 2026-12-22
+
+- New mode, Put it in its place (Play): drag each picture onto its outline in a painted garden scene; flowers, mushrooms, ants and food stand on the ground, flying things in the air; look-alike pairs from level 3, a big and a small one in level 5, and sometimes an ant climbing out of its hole
+- New mode, Build the picture (Think): jigsaw pieces with knobs, 2 to 6 pieces, 19 painted scenes; a piece on another piece's place is a mistake ("Try another place!")
+- Shared drag system: one finger, a magnet near the right place, soft sounds for pick up, snap and back home
+- A loose wooden tray: pictures the same size at every level, scattered and slightly turned
+- The place under a held picture lights softly; the 10-second hint points at the held picture's place
+- Rounds per level: 3, 3, 4, 4 and 5 in both new modes
+
 ## 2.0.0 · 2026-12-06
 
 - Rebuilt for speed: everything is drawn on one canvas, smoother and lighter on battery
